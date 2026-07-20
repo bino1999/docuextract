@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
-import { extractionQueue } from '@docuextract/queue';
+import { enqueueJob } from '../pipeline/runner.js';
 
 interface JwtPayload {
   id: string;
@@ -237,7 +237,7 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     await prisma.transaction.deleteMany({ where: { jobId: id } });
 
     // Re-enqueue extraction
-    await extractionQueue.add('extract-pdf', {
+    enqueueJob({
       jobId: id,
       filePath: job.fileUrl,
       outletCode: job.outletCode,

@@ -10,6 +10,7 @@ import { jobsRoutes } from './routes/jobs.js';
 import { exportRoutes } from './routes/export.js';
 import { reviewRoutes } from './routes/review.js';
 import { registerRateLimit } from './middleware/rateLimit.js';
+import { recoverStuckJobs } from './pipeline/recovery.js';
 
 const start = async () => {
   const fastify = Fastify({ logger: true });
@@ -166,6 +167,8 @@ const start = async () => {
     await fastify.listen({ port, host: '0.0.0.0' });
     console.log(`[Gateway] Running on http://localhost:${port}`);
     console.log(`[Gateway] Swagger UI  → http://localhost:${port}/docs`);
+
+    await recoverStuckJobs();
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

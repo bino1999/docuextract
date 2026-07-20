@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { saveUploadedFile } from '../utils/fileStorage.js';
 import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
-import { extractionQueue } from '@docuextract/queue';
+import { enqueueJob } from '../pipeline/runner.js';
 
 // JWT payload shape
 interface JwtPayload {
@@ -78,8 +78,8 @@ export async function uploadRoutes(fastify: FastifyInstance) {
       },
     });
 
-    // Enqueue extraction job
-    await extractionQueue.add('extract-pdf', {
+    // Kick off extraction + enrichment in-process (non-blocking)
+    enqueueJob({
       jobId,
       filePath,
       outletCode,
