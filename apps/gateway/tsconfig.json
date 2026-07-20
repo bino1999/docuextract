@@ -2,12 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "paths": {
-      "@docuextract/db": ["../../packages/db/src/index.ts"],
-      "@docuextract/queue": ["../../packages/queue/src/index.ts"],
-      "@docuextract/types": ["../../packages/types/src/index.ts"]
-    }
+    "rootDir": "./src"
   },
-  "include": ["src/**/*", "../../packages/*/src/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }
