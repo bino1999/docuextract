@@ -122,6 +122,12 @@ export async function extractFromPDF(
 
   // run() = create() + waitForCompletion() in one call; throws PollingTimeoutError
   // or PollingError if the job times out, fails, or is cancelled.
+  //
+  // extraction_target is 'per_page' rather than 'per_doc': a single per_doc call
+  // asks the model for one JSON object covering the entire document, and on long
+  // multi-vendor bundles (many pages, many distinct statements) it reliably stops
+  // after fully transcribing the first section instead of continuing through the
+  // rest. Running one extraction pass per page avoids that single-shot cliff.
   const job = await client.extract.run(
     {
       file_input: fileObj.id,
@@ -129,32 +135,41 @@ export async function extractFromPDF(
         // The SDK's data_schema type is a loose structural type; z.toJSONSchema()'s
         // output is a real JSON Schema object and satisfies it at runtime.
         data_schema: z.toJSONSchema(StatementSchema) as any,
-        extraction_target: 'per_doc',
+        extraction_target: 'per_page',
         tier,
       },
     },
     { verbose: true },
   );
 
-  const result = job.extract_result as ExtractedStatement;
-  const companyName = result.companyName || 'MCT VISION SDN BHD';
+  const pageResults = (
+    Array.isArray(job.extract_result) ? job.extract_result : [job.extract_result]
+  ) as ExtractedStatement[];
 
-  return result.transactions.map((row) => ({
-    companyName,
-    outletCode,
-    documentCategory: row.documentCategory as DocumentCategory,
-    documentType: row.documentCategory,
-    documentDescription: row.documentDescription,
-    invoiceNumber: row.invoiceNumber,
-    cnNumber: row.cnNumber,
-    date: row.date,
-    debit: row.debit,
-    credit: row.credit,
-    vendorNameRaw: row.vendorNameRaw,
-    pageNumber: row.pageNumber,
-    lineItemsCount: row.lineItemsCount,
-    confidence: row.confidence,
-    extractionRemarks: row.extractionRemarks,
-    fileName: originalFilename,
-  }));
+  const companyName =
+    pageResults.find((page) => page?.companyName)?.companyName || 'MCT VISION SDN BHD';
+
+  return pageResults.flatMap((page, pageIndex) =>
+    (page?.transactions ?? []).map((row) => ({
+      companyName,
+      outletCode,
+      documentCategory: row.documentCategory as DocumentCategory,
+      documentType: row.documentCategory,
+      documentDescription: row.documentDescription,
+      invoiceNumber: row.invoiceNumber,
+      cnNumber: row.cnNumber,
+      date: row.date,
+      debit: row.debit,
+      credit: row.credit,
+      vendorNameRaw: row.vendorNameRaw,
+      // Trust the page's position in the array over the model's own guess —
+      // per-page extraction only sees one page at a time and can't reliably
+      // report its absolute position in the document.
+      pageNumber: pageIndex + 1,
+      lineItemsCount: row.lineItemsCount,
+      confidence: row.confidence,
+      extractionRemarks: row.extractionRemarks,
+      fileName: originalFilename,
+    })),
+  );
 }
