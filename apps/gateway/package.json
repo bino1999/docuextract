@@ -7,6 +7,7 @@
     "dev": "tsx watch --env-file .env src/index.ts",
     "build": "tsc",
     "start": "node --env-file .env dist/index.js",
+    "start:prod": "tsx src/index.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
     "@fastify/jwt": "^8.0.0",
     "@fastify/multipart": "^8.0.0",
     "@fastify/rate-limit": "^9.1.0",
+    "@fastify/static": "^7.0.4",
     "@fastify/swagger": "^8.15.0",
     "@fastify/swagger-ui": "^4.1.0",
     "@docuextract/db": "workspace:*",

@@ -1,7 +1,10 @@
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
 import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { authRoutes } from './routes/auth.js';
@@ -140,11 +143,28 @@ const start = async () => {
   await registerRateLimit(fastify);
 
   // ── Routes ────────────────────────────────────────────────────────────────
-  await fastify.register(authRoutes);
-  await fastify.register(uploadRoutes);
-  await fastify.register(jobsRoutes);
-  await fastify.register(reviewRoutes);
-  await fastify.register(exportRoutes);
+  // Prefixed under /api so they don't collide with the frontend's client-side
+  // routes (e.g. the SPA's /jobs/:jobId page vs. this API's /jobs/:jobId).
+  await fastify.register(authRoutes, { prefix: '/api' });
+  await fastify.register(uploadRoutes, { prefix: '/api' });
+  await fastify.register(jobsRoutes, { prefix: '/api' });
+  await fastify.register(reviewRoutes, { prefix: '/api' });
+  await fastify.register(exportRoutes, { prefix: '/api' });
+
+  // ── Serve the built frontend (single-service deploy) ───────────────────────
+  const frontendDist = process.env.FRONTEND_DIST_DIR
+    ? path.resolve(process.env.FRONTEND_DIST_DIR)
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
+
+  await fastify.register(fastifyStatic, { root: frontendDist });
+
+  fastify.setNotFoundHandler((request, reply) => {
+    if (request.raw.url?.startsWith('/api')) {
+      reply.status(404).send({ error: 'Not found' });
+      return;
+    }
+    reply.sendFile('index.html', frontendDist);
+  });
 
   fastify.get('/health', {
     schema: {
