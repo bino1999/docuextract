@@ -1,5 +1,4 @@
 import { prisma } from '@docuextract/db';
-import * as fs from 'node:fs';
 import { extractFromPDF } from './llamaExtract.js';
 import { cleanupRows, checkRowCountMismatch } from './cleanup.js';
 import { buildFuseIndex, matchVendor } from './vendorMatcher.js';
@@ -183,15 +182,8 @@ async function runExtraction(
     );
   }
 
-  // Delete the uploaded PDF now that all rows are safely in DB
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      console.log(`[Extraction] Deleted uploaded file: ${filePath}`);
-    }
-  } catch (err) {
-    console.warn(`[Extraction] Could not delete file ${filePath}:`, (err as Error).message);
-  }
+  // The uploaded PDF is kept on disk (not deleted) so the Job Details page
+  // can render it alongside the extracted rows in the split-screen viewer.
 
   await prisma.job.update({
     where: { id: jobId },

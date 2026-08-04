@@ -20,16 +20,15 @@ export async function recoverStuckJobs(): Promise<void> {
 
   for (const job of stuckJobs) {
     if (job.status === 'enriching') {
-      // Extraction already succeeded and the uploaded PDF was already deleted —
-      // only the enrichment stage needs to resume, transactions are intact.
+      // Extraction already succeeded — transactions are intact, so only the
+      // enrichment stage needs to resume.
       console.log(`[Recovery] Job ${job.id} was mid-enrichment — resuming enrichment only`);
       void resumeEnrichmentOnly(job.id);
       continue;
     }
 
-    // 'queued' or 'extracting': the PDF is still on disk (extraction deletes it
-    // only after a successful run) — clear any partial rows and restart the
-    // whole pipeline, same cleanup the manual /jobs/:id/retry route performs.
+    // 'queued' or 'extracting': clear any partial rows and restart the whole
+    // pipeline, same cleanup the manual /jobs/:id/retry route performs.
     console.log(`[Recovery] Job ${job.id} was "${job.status}" — clearing partial rows and re-queuing`);
     await prisma.transaction.deleteMany({ where: { jobId: job.id } });
     await prisma.job.update({

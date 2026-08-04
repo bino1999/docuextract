@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { getJobStatus, getJobRows, getReviewSummary } from '../lib/api'
+import { Document, Page, pdfjs } from 'react-pdf'
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { getJobStatus, getJobRows, getReviewSummary, getJobFileUrl } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
+
+pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
 const REVIEW_REASON_META = {
   vendor_unmatched:   { label: 'Vendor Unmatched',   color: 'text-amber-400',  bg: 'bg-amber-500/15 border-amber-500/30',  dot: 'bg-amber-400' },
@@ -38,6 +42,92 @@ const ROW_STATUS_DOT = {
   reviewed:     'bg-accent',
   needs_review: 'bg-amber-400',
   raw:          'bg-white/30',
+}
+
+function DocumentPanel({ jobId }) {
+  const [fileUrl, setFileUrl] = useState(null)
+  const [error, setError]     = useState(null)
+  const [numPages, setNumPages]     = useState(null)
+  const [pageNumber, setPageNumber] = useState(1)
+  const [scale, setScale]           = useState(1)
+
+  useEffect(() => {
+    let objectUrl = null
+    let cancelled  = false
+
+    getJobFileUrl(jobId)
+      .then((url) => {
+        if (cancelled) { URL.revokeObjectURL(url); return }
+        objectUrl = url
+        setFileUrl(url)
+      })
+      .catch((err) => !cancelled && setError(err.message || 'Failed to load document'))
+
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [jobId])
+
+  return (
+    <div className="w-2/5 flex flex-col bg-surface-card border border-surface-border rounded-lg overflow-hidden">
+      {/* Viewer toolbar */}
+      <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-surface-border bg-surface-raised/40 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+            disabled={pageNumber <= 1}
+            className="text-white/50 hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition-colors text-xs px-2 py-1 rounded bg-surface-raised"
+          >
+            ‹
+          </button>
+          <span className="text-xs text-white/40 font-mono whitespace-nowrap">
+            Page {pageNumber}{numPages ? ` / ${numPages}` : ''}
+          </span>
+          <button
+            onClick={() => setPageNumber((p) => Math.min(numPages ?? p, p + 1))}
+            disabled={!numPages || pageNumber >= numPages}
+            className="text-white/50 hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition-colors text-xs px-2 py-1 rounded bg-surface-raised"
+          >
+            ›
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setScale((s) => Math.max(0.5, +(s - 0.2).toFixed(1)))}
+            className="text-white/50 hover:text-white transition-colors text-xs px-2 py-1 rounded bg-surface-raised"
+          >
+            −
+          </button>
+          <span className="text-xs text-white/40 font-mono w-10 text-center">{Math.round(scale * 100)}%</span>
+          <button
+            onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(1)))}
+            className="text-white/50 hover:text-white transition-colors text-xs px-2 py-1 rounded bg-surface-raised"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      {/* Viewer body */}
+      <div className="flex-1 overflow-auto flex items-start justify-center bg-black/20 p-4">
+        {error ? (
+          <p className="text-red-400 text-sm mt-8">{error}</p>
+        ) : !fileUrl ? (
+          <div className="loader mt-8" />
+        ) : (
+          <Document
+            file={fileUrl}
+            onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+            onLoadError={(err) => setError(err.message || 'Failed to render PDF')}
+            loading={<div className="loader mt-8" />}
+          >
+            <Page pageNumber={pageNumber} scale={scale} renderAnnotationLayer={false} renderTextLayer={false} />
+          </Document>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export default function JobDetails() {
@@ -190,8 +280,14 @@ export default function JobDetails() {
         ))}
       </div>
 
+      {/* Split screen: uploaded document (left) | extraction results (right) */}
+      <div className="flex gap-4 h-[70vh]">
+        <DocumentPanel key={jobId} jobId={jobId} />
+
+        <div className="w-3/5 flex flex-col gap-4 min-h-0">
+
       {/* Table toolbar */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 flex-shrink-0">
         {/* Status filter tabs */}
         <div className="flex items-center gap-1 bg-surface-card border border-surface-border rounded-lg p-1">
           {STATUS_FILTERS.map(f => (
@@ -225,7 +321,7 @@ export default function JobDetails() {
       </div>
 
       {/* Transactions table */}
-      <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden">
+      <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden flex-1 min-h-0 flex flex-col">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <div className="loader" />
@@ -239,10 +335,11 @@ export default function JobDetails() {
             <p className="text-white/20 text-xs mt-1">Try changing the filter or clearing the search</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="overflow-auto flex-1 min-h-0">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-surface-border bg-surface-raised/40">
+                <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Company</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Outlet Code</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Doc Category</th>
@@ -401,27 +498,31 @@ export default function JobDetails() {
                 ))}
               </tbody>
             </table>
-
-            {/* Table footer */}
-            <div className="border-t border-surface-border px-4 py-3 flex items-center justify-between">
-              <p className="text-xs text-white/30">
-                Showing <span className="text-white/50">{filtered.length}</span> of{' '}
-                <span className="text-white/50">{rows.length}</span> rows
-                {filter && (
-                  <span className="text-white/30">
-                    {' '}· filtered by <span className="text-accent/70">{filter}</span>
-                  </span>
-                )}
-              </p>
-              <button
-                onClick={() => navigate(`/jobs/${jobId}/export`)}
-                className="text-xs text-accent hover:underline font-medium"
-              >
-                Export all to Excel →
-              </button>
-            </div>
           </div>
+
+          {/* Table footer */}
+          <div className="border-t border-surface-border px-4 py-3 flex items-center justify-between flex-shrink-0">
+            <p className="text-xs text-white/30">
+              Showing <span className="text-white/50">{filtered.length}</span> of{' '}
+              <span className="text-white/50">{rows.length}</span> rows
+              {filter && (
+                <span className="text-white/30">
+                  {' '}· filtered by <span className="text-accent/70">{filter}</span>
+                </span>
+              )}
+            </p>
+            <button
+              onClick={() => navigate(`/jobs/${jobId}/export`)}
+              className="text-xs text-accent hover:underline font-medium"
+            >
+              Export all to Excel →
+            </button>
+          </div>
+          </>
         )}
+      </div>
+
+        </div>
       </div>
     </div>
   )

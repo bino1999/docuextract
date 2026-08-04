@@ -58,6 +58,21 @@ export const uploadPDF = (file) => {
 
 export const getJobStatus = (jobId) => request(`/jobs/${jobId}/status`)
 
+// Fetches the original uploaded PDF as a blob URL for in-browser viewing.
+// Caller is responsible for calling URL.revokeObjectURL on the result when done.
+export const getJobFileUrl = (jobId) =>
+  fetch(`${BASE}/jobs/${jobId}/file`, {
+    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+  }).then((r) => {
+    if (r.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/login'
+      throw new Error('Unauthorized')
+    }
+    if (!r.ok) throw new Error('Failed to load document')
+    return r.blob()
+  }).then((blob) => URL.createObjectURL(blob))
+
 export const retryJob = (jobId) =>
   request(`/jobs/${jobId}/retry`, { method: 'POST' })
 

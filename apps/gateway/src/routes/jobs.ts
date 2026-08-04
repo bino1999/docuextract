@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import { FastifyInstance } from 'fastify';
 import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
@@ -118,6 +119,41 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     });
 
     return jobs;
+  });
+
+  // GET /jobs/:id/file — stream the original uploaded PDF (for the split-screen viewer)
+  fastify.get('/jobs/:id/file', {
+    preHandler: authenticate,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Stream the original uploaded PDF for a job',
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['id'],
+        properties: { id: { type: 'string', format: 'uuid' } },
+      },
+      response: {
+        200: { type: 'string', format: 'binary', description: 'PDF file' },
+        404: { $ref: 'ErrorResponse#' },
+        401: { $ref: 'ErrorResponse#' },
+      },
+    },
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+
+    const job = await prisma.job.findUnique({
+      where: { id },
+      select: { fileUrl: true, originalFilename: true },
+    });
+
+    if (!job || !fs.existsSync(job.fileUrl)) {
+      return reply.status(404).send({ error: 'Document not found' });
+    }
+
+    reply.header('Content-Type', 'application/pdf');
+    reply.header('Content-Disposition', `inline; filename="${job.originalFilename}"`);
+    return reply.send(fs.createReadStream(job.fileUrl));
   });
 
   // GET /jobs/:id/rows — get transaction rows for a job (for review page)
