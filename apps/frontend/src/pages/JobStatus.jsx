@@ -121,7 +121,7 @@ export default function JobStatus() {
             {job.reviewRows ?? 'Some'} rows need your attention
           </p>
           <button
-            onClick={() => navigate(`/jobs/${jobId}/review`)}
+            onClick={() => navigate(`/jobs/${jobId}/details?filter=needs_review`)}
             className="bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium px-5 py-2 rounded-lg transition-colors"
           >
             Start review →

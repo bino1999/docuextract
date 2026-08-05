@@ -214,7 +214,7 @@ export default function Dashboard() {
                           </button>
                         ) : (
                           <button
-                            onClick={() => navigate(job.status === 'pending_review' ? `/jobs/${job.id}/review` : `/jobs/${job.id}/details`)}
+                            onClick={() => navigate(job.status === 'pending_review' ? `/jobs/${job.id}/details?filter=needs_review` : `/jobs/${job.id}/details`)}
                             className="text-xs text-accent hover:text-accent/80 font-medium transition-colors"
                           >
                             {job.status === 'pending_review' ? 'Start Review →' : 'View Details →'}
