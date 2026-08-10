@@ -3,6 +3,7 @@ import { FastifyInstance } from 'fastify';
 import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
 import { enqueueJob } from '../pipeline/runner.js';
+import { deleteUploadedFile } from '../utils/fileStorage.js';
 
 interface JwtPayload {
   id: string;
@@ -115,10 +116,16 @@ export async function jobsRoutes(fastify: FastifyInstance) {
         reviewRows: true,
         createdAt: true,
         completedAt: true,
+        fileUrl: true,
       },
     });
 
-    return jobs;
+    // Flag jobs whose uploaded file is missing on disk (e.g. review page shows
+    // "Failed to load document") so the dashboard can offer a delete action.
+    return jobs.map(({ fileUrl, ...job }) => ({
+      ...job,
+      fileMissing: !fs.existsSync(fileUrl),
+    }));
   });
 
   // GET /jobs/:id/file — stream the original uploaded PDF (for the split-screen viewer)
@@ -292,6 +299,65 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     });
 
     return reply.status(200).send({ jobId: id, status: 'queued', message: 'Job re-queued for extraction' });
+  });
+
+  // DELETE /jobs/:id — remove a broken job (failed status or missing file) and its records
+  fastify.delete('/jobs/:id', {
+    preHandler: authenticate,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Delete a broken job (failed status or missing file) and its transaction rows',
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['id'],
+        properties: { id: { type: 'string', format: 'uuid' } },
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: { jobId: { type: 'string' }, message: { type: 'string' } },
+        },
+        400: { $ref: 'ErrorResponse#' },
+        404: { $ref: 'ErrorResponse#' },
+        401: { $ref: 'ErrorResponse#' },
+      },
+    },
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+
+    const job = await prisma.job.findUnique({
+      where: { id },
+      select: { id: true, status: true, fileUrl: true, originalFilename: true },
+    });
+
+    if (!job) {
+      return reply.status(404).send({ error: 'Job not found' });
+    }
+
+    const isBroken = job.status === 'failed' || !fs.existsSync(job.fileUrl);
+    if (!isBroken) {
+      return reply.status(400).send({
+        error: 'Only failed jobs or jobs with a missing file can be deleted',
+      });
+    }
+
+    await prisma.transaction.deleteMany({ where: { jobId: id } });
+    await prisma.job.delete({ where: { id } });
+    deleteUploadedFile(job.fileUrl);
+
+    // Audit log
+    const jwtUserForDelete = request.user as JwtPayload;
+    await prisma.auditLog.create({
+      data: {
+        userId:    jwtUserForDelete.id,
+        userEmail: jwtUserForDelete.email,
+        action:    'delete_job',
+        detail:    job.originalFilename,
+      },
+    });
+
+    return reply.status(200).send({ jobId: id, message: 'Job deleted' });
   });
 
   // GET /audit-logs — recent activity log (admin only)

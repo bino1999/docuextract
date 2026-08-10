@@ -83,6 +83,7 @@ export interface JobRecord {
   errorMessage?: string;
   createdAt: Date;
   completedAt?: Date;
+  fileMissing?: boolean;
 }
 
 export interface ExtractionJobData {

@@ -76,6 +76,10 @@ export const getJobFileUrl = (jobId) =>
 export const retryJob = (jobId) =>
   request(`/jobs/${jobId}/retry`, { method: 'POST' })
 
+// Delete a broken job (failed status or missing file) and its records
+export const deleteJob = (jobId) =>
+  request(`/jobs/${jobId}`, { method: 'DELETE' })
+
 // All extracted rows for a job (optional status filter: raw | approved | needs_review | reviewed)
 export const getJobRows = (jobId, status) =>
   request(`/jobs/${jobId}/rows${status ? `?status=${status}` : ''}`)
@@ -96,6 +100,16 @@ export const bulkApproveRows = (jobId, data) =>
     method: 'POST',
     body: JSON.stringify(data),
   })
+
+// Manual row CRUD — add / edit / delete records directly from the review page
+export const createRow = (jobId, data) =>
+  request(`/jobs/${jobId}/rows`, { method: 'POST', body: JSON.stringify(data) })
+
+export const updateRowFields = (jobId, rowId, data) =>
+  request(`/jobs/${jobId}/rows/${rowId}`, { method: 'PUT', body: JSON.stringify(data) })
+
+export const deleteRow = (jobId, rowId) =>
+  request(`/jobs/${jobId}/rows/${rowId}`, { method: 'DELETE' })
 
 // Export — backend only supports xlsx
 export const downloadExport = (jobId) =>

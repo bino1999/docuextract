@@ -91,6 +91,7 @@ const start = async () => {
       errorMessage: { type: ['string', 'null'] },
       createdAt: { type: 'string', format: 'date-time' },
       completedAt: { type: ['string', 'null'] },
+      fileMissing: { type: 'boolean' },
     },
   });
 

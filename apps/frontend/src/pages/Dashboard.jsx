@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDropzone } from 'react-dropzone'
 import toast from 'react-hot-toast'
-import { getJobs, uploadPDF, retryJob } from '../lib/api'
+import { getJobs, uploadPDF, retryJob, deleteJob } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
 
 export default function Dashboard() {
@@ -11,6 +11,7 @@ export default function Dashboard() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [retrying, setRetrying]   = useState(null)
+  const [deleting, setDeleting]   = useState(null)
   const navigate = useNavigate()
 
   function loadJobs() {
@@ -32,6 +33,20 @@ export default function Dashboard() {
       toast.error(err.message || 'Retry failed')
     } finally {
       setRetrying(null)
+    }
+  }
+
+  async function handleDelete(jobId) {
+    if (!window.confirm('Delete this file and all its extracted records? This cannot be undone.')) return
+    setDeleting(jobId)
+    try {
+      await deleteJob(jobId)
+      toast.success('Job deleted')
+      loadJobs()
+    } catch (err) {
+      toast.error(err.message || 'Delete failed')
+    } finally {
+      setDeleting(null)
     }
   }
 
@@ -204,22 +219,39 @@ export default function Dashboard() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {job.status === 'failed' ? (
-                          <button
-                            onClick={() => handleRetry(job.id)}
-                            disabled={retrying === job.id}
-                            className="text-xs text-red-400 hover:text-red-300 font-medium transition-colors disabled:opacity-50"
-                          >
-                            {retrying === job.id ? 'Retrying…' : 'Retry ↺'}
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => navigate(job.status === 'pending_review' ? `/jobs/${job.id}/details?filter=needs_review` : `/jobs/${job.id}/details`)}
-                            className="text-xs text-accent hover:text-accent/80 font-medium transition-colors"
-                          >
-                            {job.status === 'pending_review' ? 'Start Review →' : 'View Details →'}
-                          </button>
-                        )}
+                        <div className="flex items-center justify-end gap-3">
+                          {job.fileMissing && (
+                            <span className="text-[10px] font-medium text-red-400 bg-red-500/10 border border-red-500/30 px-1.5 py-0.5 rounded whitespace-nowrap">
+                              File Missing
+                            </span>
+                          )}
+                          {job.status === 'failed' && (
+                            <button
+                              onClick={() => handleRetry(job.id)}
+                              disabled={retrying === job.id}
+                              className="text-xs text-amber-400 hover:text-amber-300 font-medium transition-colors disabled:opacity-50"
+                            >
+                              {retrying === job.id ? 'Retrying…' : 'Retry ↺'}
+                            </button>
+                          )}
+                          {(job.status === 'failed' || job.fileMissing) && (
+                            <button
+                              onClick={() => handleDelete(job.id)}
+                              disabled={deleting === job.id}
+                              className="text-xs text-red-400 hover:text-red-300 font-medium transition-colors disabled:opacity-50"
+                            >
+                              {deleting === job.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          )}
+                          {job.status !== 'failed' && (
+                            <button
+                              onClick={() => navigate(job.status === 'pending_review' ? `/jobs/${job.id}/details?filter=needs_review` : `/jobs/${job.id}/details`)}
+                              className="text-xs text-accent hover:text-accent/80 font-medium transition-colors"
+                            >
+                              {job.status === 'pending_review' ? 'Start Review →' : 'View Details →'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

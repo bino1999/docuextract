@@ -42,6 +42,14 @@ export async function exportRoutes(fastify: FastifyInstance) {
         status: { in: ['approved', 'reviewed'] },
       },
       orderBy: [{ pageNumber: 'asc' }, { date: 'asc' }],
+      include: {
+        job: {
+          select: {
+            originalFilename: true,
+            client: { select: { name: true } },
+          },
+        },
+      },
     });
 
     if (transactions.length === 0) {
@@ -51,27 +59,39 @@ export async function exportRoutes(fastify: FastifyInstance) {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Transactions');
 
+    // Mirrors the review table's columns 1:1 (apps/frontend/src/pages/JobDetails.jsx)
+    // so nothing visible in the review UI is dropped from the export.
     sheet.columns = [
       { header: 'Company', key: 'company', width: 25 },
-      { header: 'Outlet', key: 'outletCode', width: 10 },
+      { header: 'Outlet Code', key: 'outletCode', width: 10 },
+      { header: 'Doc Category', key: 'documentCategory', width: 12 },
       { header: 'Date', key: 'date', width: 14 },
-      { header: 'Doc No', key: 'invoiceNumber', width: 20 },
+      { header: 'Invoice #', key: 'invoiceNumber', width: 20 },
+      { header: 'CN #', key: 'cnNumber', width: 16 },
+      { header: 'Doc Type', key: 'documentType', width: 16 },
       { header: 'Description', key: 'documentDescription', width: 40 },
       { header: 'Vendor Code', key: 'vendorCode', width: 18 },
       { header: 'Vendor Name', key: 'vendorNameMatched', width: 40 },
       { header: 'Account Code', key: 'glCode', width: 14 },
-      { header: 'Account Description', key: 'glLabel', width: 30 },
+      { header: 'Account Desc.', key: 'glLabel', width: 30 },
       { header: 'Debit', key: 'debit', width: 12 },
       { header: 'Credit', key: 'credit', width: 12 },
-      { header: 'Category', key: 'documentCategory', width: 12 },
+      { header: 'Page', key: 'pageNumber', width: 8 },
+      { header: 'File Name', key: 'originalFilename', width: 30 },
+      { header: 'Extraction Remarks', key: 'extractionRemarks', width: 30 },
+      { header: 'Status', key: 'status', width: 14 },
+      { header: 'Review Reason', key: 'reviewReason', width: 18 },
     ];
 
     for (const tx of transactions) {
       sheet.addRow({
-        company: 'MCT VISION SDN BHD',
+        company: tx.job.client.name,
         outletCode: tx.outletCode,
+        documentCategory: tx.documentCategory,
         date: tx.date ? tx.date.toISOString().split('T')[0] : '',
-        invoiceNumber: tx.invoiceNumber ?? tx.cnNumber ?? '',
+        invoiceNumber: tx.invoiceNumber ?? '',
+        cnNumber: tx.cnNumber ?? '',
+        documentType: tx.documentType ?? '',
         documentDescription: tx.documentDescription,
         vendorCode: tx.vendorCode ?? '',
         vendorNameMatched: tx.vendorNameMatched ?? '',
@@ -79,7 +99,11 @@ export async function exportRoutes(fastify: FastifyInstance) {
         glLabel: tx.glLabel ?? '',
         debit: tx.debit ? Number(tx.debit) : 0,
         credit: tx.credit ? Number(tx.credit) : 0,
-        documentCategory: tx.documentCategory,
+        pageNumber: tx.pageNumber,
+        originalFilename: tx.job.originalFilename,
+        extractionRemarks: tx.extractionRemarks ?? '',
+        status: tx.status,
+        reviewReason: tx.reviewReason ?? '',
       });
     }
 

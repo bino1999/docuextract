@@ -212,6 +212,275 @@ export async function reviewRoutes(fastify: FastifyInstance) {
     },
   );
 
+  // PUT /jobs/:id/rows/:rowId — manual edit of any row (no approval validation, no status change)
+  fastify.put(
+    '/jobs/:id/rows/:rowId',
+    {
+      preHandler: authenticate,
+      schema: {
+        tags: ['Review'],
+        summary: 'Manually edit any transaction row (no status change or approval side effects)',
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id', 'rowId'],
+          properties: {
+            id: { type: 'string', format: 'uuid', description: 'Job ID' },
+            rowId: { type: 'string', format: 'uuid', description: 'Transaction row ID' },
+          },
+        },
+        body: {
+          type: 'object',
+          properties: {
+            outletCode:          { type: 'string' },
+            vendorCode:          { type: 'string' },
+            vendorNameMatched:   { type: 'string' },
+            vendorNameRaw:       { type: 'string' },
+            glCode:              { type: 'string' },
+            glLabel:             { type: 'string' },
+            date:                { type: 'string' },
+            documentDescription: { type: 'string' },
+            documentType:        { type: 'string' },
+            documentCategory:    { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
+            invoiceNumber:       { type: 'string' },
+            cnNumber:            { type: 'string' },
+            debit:               { type: ['string', 'null'] },
+            credit:              { type: ['string', 'null'] },
+            pageNumber:          { type: 'integer' },
+            extractionRemarks:   { type: 'string' },
+          },
+        },
+        response: {
+          200: { $ref: 'Transaction#' },
+          404: { $ref: 'ErrorResponse#' },
+          401: { $ref: 'ErrorResponse#' },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id, rowId } = request.params as { id: string; rowId: string };
+      const body = request.body as ReviewBody & { vendorNameRaw?: string };
+      const jwtUser = request.user as JwtPayload;
+
+      const row = await prisma.transaction.findFirst({ where: { id: rowId, jobId: id } });
+      if (!row) {
+        return reply.status(404).send({ error: 'Transaction not found' });
+      }
+
+      const updated = await prisma.transaction.update({
+        where: { id: rowId },
+        data: {
+          ...(body.outletCode !== undefined          && { outletCode: body.outletCode }),
+          ...(body.vendorCode !== undefined          && { vendorCode: body.vendorCode }),
+          ...(body.vendorNameMatched !== undefined   && { vendorNameMatched: body.vendorNameMatched }),
+          ...(body.vendorNameRaw !== undefined       && { vendorNameRaw: body.vendorNameRaw }),
+          ...(body.glCode !== undefined              && { glCode: body.glCode }),
+          ...(body.glLabel !== undefined             && { glLabel: body.glLabel }),
+          ...(body.date !== undefined                && { date: new Date(body.date) }),
+          ...(body.documentDescription !== undefined && { documentDescription: body.documentDescription }),
+          ...(body.documentType !== undefined        && { documentType: body.documentType }),
+          ...(body.documentCategory !== undefined    && { documentCategory: body.documentCategory as any }),
+          ...(body.invoiceNumber !== undefined       && { invoiceNumber: body.invoiceNumber }),
+          ...(body.cnNumber !== undefined            && { cnNumber: body.cnNumber }),
+          ...(body.debit !== undefined               && { debit: body.debit?.trim() || null }),
+          ...(body.credit !== undefined              && { credit: body.credit?.trim() || null }),
+          ...(body.pageNumber !== undefined          && { pageNumber: body.pageNumber }),
+          ...(body.extractionRemarks !== undefined   && { extractionRemarks: body.extractionRemarks }),
+          reviewedById: jwtUser.id,
+          reviewedAt: new Date(),
+        },
+      });
+
+      const job = await prisma.job.findUnique({ where: { id } });
+      await prisma.auditLog.create({
+        data: {
+          userId:    jwtUser.id,
+          userEmail: jwtUser.email,
+          action:    'edit_row',
+          detail:    `${job?.originalFilename ?? id} — ${updated.invoiceNumber || updated.cnNumber || updated.documentDescription}`,
+        },
+      });
+
+      return updated;
+    },
+  );
+
+  // POST /jobs/:id/rows — manually add a new transaction row
+  fastify.post(
+    '/jobs/:id/rows',
+    {
+      preHandler: authenticate,
+      schema: {
+        tags: ['Review'],
+        summary: 'Manually add a new transaction row for a job',
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+        body: {
+          type: 'object',
+          required: ['outletCode', 'date', 'documentDescription', 'documentCategory', 'vendorNameRaw'],
+          properties: {
+            outletCode:          { type: 'string' },
+            date:                { type: 'string' },
+            documentDescription: { type: 'string' },
+            documentCategory:    { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
+            vendorNameRaw:       { type: 'string' },
+            documentType:        { type: 'string' },
+            invoiceNumber:       { type: 'string' },
+            cnNumber:            { type: 'string' },
+            debit:               { type: ['string', 'null'] },
+            credit:              { type: ['string', 'null'] },
+            vendorCode:          { type: 'string' },
+            vendorNameMatched:   { type: 'string' },
+            glCode:              { type: 'string' },
+            glLabel:             { type: 'string' },
+            pageNumber:          { type: 'integer' },
+            extractionRemarks:   { type: 'string' },
+          },
+        },
+        response: {
+          201: { $ref: 'Transaction#' },
+          400: { $ref: 'ErrorResponse#' },
+          404: { $ref: 'ErrorResponse#' },
+          401: { $ref: 'ErrorResponse#' },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        outletCode: string;
+        date: string;
+        documentDescription: string;
+        documentCategory: string;
+        vendorNameRaw: string;
+        documentType?: string;
+        invoiceNumber?: string;
+        cnNumber?: string;
+        debit?: string | null;
+        credit?: string | null;
+        vendorCode?: string;
+        vendorNameMatched?: string;
+        glCode?: string;
+        glLabel?: string;
+        pageNumber?: number;
+        extractionRemarks?: string;
+      };
+      const jwtUser = request.user as JwtPayload;
+
+      const job = await prisma.job.findUnique({ where: { id } });
+      if (!job) {
+        return reply.status(404).send({ error: 'Job not found' });
+      }
+
+      if (!body.outletCode || !body.date || !body.documentDescription || !body.documentCategory || !body.vendorNameRaw) {
+        return reply.status(400).send({
+          error: 'outletCode, date, documentDescription, documentCategory and vendorNameRaw are required',
+        });
+      }
+
+      const created = await prisma.transaction.create({
+        data: {
+          jobId: id,
+          outletCode: body.outletCode,
+          pageNumber: body.pageNumber ?? 0,
+          date: new Date(body.date),
+          documentDescription: body.documentDescription,
+          documentCategory: body.documentCategory as any,
+          vendorNameRaw: body.vendorNameRaw,
+          documentType: body.documentType,
+          invoiceNumber: body.invoiceNumber,
+          cnNumber: body.cnNumber,
+          debit: body.debit?.trim() || null,
+          credit: body.credit?.trim() || null,
+          vendorCode: body.vendorCode,
+          vendorNameMatched: body.vendorNameMatched,
+          glCode: body.glCode,
+          glLabel: body.glLabel,
+          glMatchMethod: body.glCode ? 'manual' : undefined,
+          extractionRemarks: body.extractionRemarks,
+          status: 'reviewed',
+          reviewedById: jwtUser.id,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await prisma.job.update({
+        where: { id },
+        data: { totalRows: { increment: 1 } },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          userId:    jwtUser.id,
+          userEmail: jwtUser.email,
+          action:    'add_row',
+          detail:    `${job.originalFilename} — ${created.invoiceNumber || created.cnNumber || created.documentDescription}`,
+        },
+      });
+
+      return reply.status(201).send(created);
+    },
+  );
+
+  // DELETE /jobs/:id/rows/:rowId — remove a transaction row
+  fastify.delete(
+    '/jobs/:id/rows/:rowId',
+    {
+      preHandler: authenticate,
+      schema: {
+        tags: ['Review'],
+        summary: 'Delete a transaction row',
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id', 'rowId'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            rowId: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: {
+          200: { type: 'object', properties: { id: { type: 'string' } } },
+          404: { $ref: 'ErrorResponse#' },
+          401: { $ref: 'ErrorResponse#' },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id, rowId } = request.params as { id: string; rowId: string };
+      const jwtUser = request.user as JwtPayload;
+
+      const row = await prisma.transaction.findFirst({ where: { id: rowId, jobId: id } });
+      if (!row) {
+        return reply.status(404).send({ error: 'Transaction not found' });
+      }
+
+      const job = await prisma.job.findUnique({ where: { id } });
+
+      await prisma.transaction.delete({ where: { id: rowId } });
+
+      await prisma.job.update({
+        where: { id },
+        data: { totalRows: { decrement: 1 } },
+      }).catch(() => {});
+
+      await prisma.auditLog.create({
+        data: {
+          userId:    jwtUser.id,
+          userEmail: jwtUser.email,
+          action:    'delete_row',
+          detail:    `${job?.originalFilename ?? id} — ${row.invoiceNumber || row.cnNumber || row.documentDescription}`,
+        },
+      });
+
+      return { id: rowId };
+    },
+  );
+
   // GET /jobs/:id/rows/pending — get only needs_review rows for the review queue
   fastify.get(
     '/jobs/:id/rows/pending',

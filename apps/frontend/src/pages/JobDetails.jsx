@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Document, Page, pdfjs } from 'react-pdf'
 import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import toast from 'react-hot-toast'
-import { getJobStatus, getJobRows, getReviewSummary, getJobFileUrl, approveRow } from '../lib/api'
+import {
+  getJobStatus, getJobRows, getReviewSummary, getJobFileUrl, approveRow,
+  createRow, updateRowFields, deleteRow, deleteJob,
+} from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
@@ -90,11 +93,36 @@ function EditableCell({ value, onChange, highlight, placeholder }) {
   )
 }
 
-function DocumentPanel({ jobId, pageNumber, onPageChange }) {
+function DocumentPanel({ jobId, pageNumber, onPageChange, onDeleteBroken }) {
   const [fileUrl, setFileUrl] = useState(null)
   const [error, setError]     = useState(null)
   const [numPages, setNumPages]     = useState(null)
   const [scale, setScale]           = useState(1)
+  const [isPanning, setIsPanning]   = useState(false)
+  const viewerRef = useRef(null)
+
+  // Click-and-drag panning for zoomed PDFs (native scrollbars alone are fiddly at high zoom)
+  function handlePanStart(e) {
+    if (e.button !== 0) return
+    const el = viewerRef.current
+    if (!el) return
+    e.preventDefault()
+
+    const start = { x: e.clientX, y: e.clientY, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop }
+    setIsPanning(true)
+
+    function onMove(ev) {
+      el.scrollLeft = start.scrollLeft - (ev.clientX - start.x)
+      el.scrollTop = start.scrollTop - (ev.clientY - start.y)
+    }
+    function onUp() {
+      setIsPanning(false)
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
 
   useEffect(() => {
     let objectUrl = null
@@ -155,22 +183,187 @@ function DocumentPanel({ jobId, pageNumber, onPageChange }) {
       </div>
 
       {/* Viewer body */}
-      <div className="flex-1 overflow-auto flex items-start justify-center bg-black/20 p-4">
-        {error ? (
-          <p className="text-red-400 text-sm mt-8">{error}</p>
-        ) : !fileUrl ? (
-          <div className="loader mt-8" />
-        ) : (
-          <Document
-            file={fileUrl}
-            onLoadSuccess={({ numPages }) => setNumPages(numPages)}
-            onLoadError={(err) => setError(err.message || 'Failed to render PDF')}
-            loading={<div className="loader mt-8" />}
-          >
-            <Page pageNumber={pageNumber} scale={scale} renderAnnotationLayer={false} renderTextLayer={false} />
-          </Document>
-        )}
+      <div
+        ref={viewerRef}
+        onMouseDown={handlePanStart}
+        className={`flex-1 overflow-auto bg-black/20 p-4 select-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+      >
+        <div className="w-fit mx-auto">
+          {error ? (
+            <div className="mt-8 flex flex-col items-center gap-3">
+              <p className="text-red-400 text-sm">{error}</p>
+              {onDeleteBroken && (
+                <button
+                  onClick={onDeleteBroken}
+                  className="text-xs font-medium px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors"
+                >
+                  Delete this file
+                </button>
+              )}
+            </div>
+          ) : !fileUrl ? (
+            <div className="loader mt-8" />
+          ) : (
+            <Document
+              file={fileUrl}
+              onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+              onLoadError={(err) => setError(err.message || 'Failed to render PDF')}
+              loading={<div className="loader mt-8" />}
+            >
+              <Page pageNumber={pageNumber} scale={scale} renderAnnotationLayer={false} renderTextLayer={false} />
+            </Document>
+          )}
+        </div>
       </div>
+    </div>
+  )
+}
+
+function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
+  const [form, setForm] = useState({
+    outletCode: '',
+    date: '',
+    documentCategory: 'INVOICE',
+    documentDescription: '',
+    vendorNameRaw: '',
+    documentType: '',
+    invoiceNumber: '',
+    cnNumber: '',
+    debit: '',
+    credit: '',
+    vendorCode: '',
+    vendorNameMatched: '',
+    glCode: '',
+    glLabel: '',
+    pageNumber: String(defaultPageNumber ?? 1),
+    extractionRemarks: '',
+  })
+  const [saving, setSaving] = useState(false)
+
+  function set(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }))
+  }
+
+  const isValid = Boolean(
+    form.outletCode.trim() &&
+    form.date.trim() &&
+    form.documentDescription.trim() &&
+    form.documentCategory.trim() &&
+    form.vendorNameRaw.trim()
+  )
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    if (!isValid || saving) return
+    setSaving(true)
+    try {
+      await onCreated({
+        ...form,
+        pageNumber: form.pageNumber ? Number(form.pageNumber) : undefined,
+        debit: form.debit || null,
+        credit: form.credit || null,
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const inputClass = "w-full bg-transparent border border-surface-border rounded px-2.5 py-1.5 text-xs text-white placeholder-white/20 focus:outline-none focus:border-accent transition-colors"
+  const labelClass = "text-[10px] text-white/40 uppercase tracking-wider mb-1 block"
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className="bg-surface-card border border-surface-border rounded-lg w-full max-w-2xl max-h-[85vh] overflow-auto flex flex-col"
+      >
+        <div className="px-5 py-4 border-b border-surface-border flex items-center justify-between flex-shrink-0">
+          <h2 className="text-sm font-medium text-white">Add Record</h2>
+          <button type="button" onClick={onClose} className="text-white/40 hover:text-white transition-colors text-lg leading-none">×</button>
+        </div>
+
+        <div className="px-5 py-4 grid grid-cols-2 gap-3 overflow-auto">
+          <div>
+            <label className={labelClass}>Outlet Code *</label>
+            <input className={inputClass} value={form.outletCode} onChange={(e) => set('outletCode', e.target.value)} placeholder="F5063" required />
+          </div>
+          <div>
+            <label className={labelClass}>Doc Category *</label>
+            <select className={inputClass} value={form.documentCategory} onChange={(e) => set('documentCategory', e.target.value)}>
+              <option value="INVOICE">INVOICE</option>
+              <option value="SOA">SOA</option>
+              <option value="CN">CN</option>
+              <option value="PAYMENT">PAYMENT</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Date *</label>
+            <input type="date" className={inputClass} value={form.date} onChange={(e) => set('date', e.target.value)} required />
+          </div>
+          <div>
+            <label className={labelClass}>Page Number</label>
+            <input type="number" min="1" className={inputClass} value={form.pageNumber} onChange={(e) => set('pageNumber', e.target.value)} />
+          </div>
+          <div>
+            <label className={labelClass}>Invoice #</label>
+            <input className={inputClass} value={form.invoiceNumber} onChange={(e) => set('invoiceNumber', e.target.value)} />
+          </div>
+          <div>
+            <label className={labelClass}>CN #</label>
+            <input className={inputClass} value={form.cnNumber} onChange={(e) => set('cnNumber', e.target.value)} />
+          </div>
+          <div>
+            <label className={labelClass}>Doc Type</label>
+            <input className={inputClass} value={form.documentType} onChange={(e) => set('documentType', e.target.value)} placeholder="TAX INVOICE" />
+          </div>
+          <div className="col-span-2">
+            <label className={labelClass}>Description *</label>
+            <input className={inputClass} value={form.documentDescription} onChange={(e) => set('documentDescription', e.target.value)} required />
+          </div>
+          <div>
+            <label className={labelClass}>Vendor Name (raw) *</label>
+            <input className={inputClass} value={form.vendorNameRaw} onChange={(e) => set('vendorNameRaw', e.target.value)} required />
+          </div>
+          <div>
+            <label className={labelClass}>Vendor Name (matched)</label>
+            <input className={inputClass} value={form.vendorNameMatched} onChange={(e) => set('vendorNameMatched', e.target.value)} />
+          </div>
+          <div>
+            <label className={labelClass}>Vendor Code</label>
+            <input className={inputClass} value={form.vendorCode} onChange={(e) => set('vendorCode', e.target.value)} placeholder="4000/I01" />
+          </div>
+          <div>
+            <label className={labelClass}>Account Code</label>
+            <input className={inputClass} value={form.glCode} onChange={(e) => set('glCode', e.target.value)} placeholder="6011/000" />
+          </div>
+          <div className="col-span-2">
+            <label className={labelClass}>Account Description</label>
+            <input className={inputClass} value={form.glLabel} onChange={(e) => set('glLabel', e.target.value)} />
+          </div>
+          <div>
+            <label className={labelClass}>Debit</label>
+            <input className={inputClass} value={form.debit} onChange={(e) => set('debit', e.target.value)} placeholder="0.00" />
+          </div>
+          <div>
+            <label className={labelClass}>Credit</label>
+            <input className={inputClass} value={form.credit} onChange={(e) => set('credit', e.target.value)} placeholder="0.00" />
+          </div>
+          <div className="col-span-2">
+            <label className={labelClass}>Extraction Remarks</label>
+            <input className={inputClass} value={form.extractionRemarks} onChange={(e) => set('extractionRemarks', e.target.value)} />
+          </div>
+        </div>
+
+        <div className="px-5 py-3 border-t border-surface-border flex items-center justify-end gap-2 flex-shrink-0">
+          <button type="button" onClick={onClose} className="text-xs font-medium px-3 py-1.5 rounded bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 transition-colors">
+            Cancel
+          </button>
+          <button type="submit" disabled={!isValid || saving} className="text-xs font-medium px-3 py-1.5 rounded bg-accent hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors">
+            {saving ? 'Saving…' : 'Add Record'}
+          </button>
+        </div>
+      </form>
     </div>
   )
 }
@@ -184,8 +377,12 @@ export default function JobDetails() {
   const [filter, setFilter] = useState(() => searchParams.get('filter') || '')
   const [search, setSearch] = useState('')
   const [pageNumber, setPageNumber] = useState(1)
+  const [pageFilterOn, setPageFilterOn] = useState(true)
   const [edits, setEdits]   = useState({})
   const [saving, setSaving] = useState(new Set())
+  const [editingIds, setEditingIds] = useState(new Set())
+  const [deletingIds, setDeletingIds] = useState(new Set())
+  const [showAddModal, setShowAddModal] = useState(false)
 
   const { data: job, isLoading: jobLoading } = useQuery({
     queryKey: ['job', jobId],
@@ -261,6 +458,68 @@ export default function JobDetails() {
     }
   }
 
+  function startEdit(row) {
+    setEdits((prev) => ({ ...prev, [row.id]: prev[row.id] ?? initialEdit(row) }))
+    setEditingIds((prev) => new Set(prev).add(row.id))
+  }
+
+  function cancelEdit(row) {
+    setEditingIds((prev) => { const n = new Set(prev); n.delete(row.id); return n })
+    setEdits((prev) => { const n = { ...prev }; delete n[row.id]; return n })
+  }
+
+  async function handleSaveManualEdit(row) {
+    const edit = getEdit(row)
+    if (!isEditValid(edit)) return
+    setSaving((prev) => new Set(prev).add(row.id))
+    try {
+      await updateRowFields(jobId, row.id, edit)
+      toast.success('Row updated')
+      setEditingIds((prev) => { const n = new Set(prev); n.delete(row.id); return n })
+      await invalidateAfterApprove()
+    } catch (err) {
+      toast.error(err.message || 'Failed to save row')
+    } finally {
+      setSaving((prev) => { const n = new Set(prev); n.delete(row.id); return n })
+    }
+  }
+
+  async function handleDeleteRow(row) {
+    if (!window.confirm('Delete this record? This cannot be undone.')) return
+    setDeletingIds((prev) => new Set(prev).add(row.id))
+    try {
+      await deleteRow(jobId, row.id)
+      toast.success('Row deleted')
+      await invalidateAfterApprove()
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete row')
+    } finally {
+      setDeletingIds((prev) => { const n = new Set(prev); n.delete(row.id); return n })
+    }
+  }
+
+  async function handleAddRecord(data) {
+    try {
+      await createRow(jobId, data)
+      toast.success('Record added')
+      setShowAddModal(false)
+      await invalidateAfterApprove()
+    } catch (err) {
+      toast.error(err.message || 'Failed to add record')
+    }
+  }
+
+  async function handleDeleteJob() {
+    if (!window.confirm('Delete this file and all its extracted records? This cannot be undone.')) return
+    try {
+      await deleteJob(jobId)
+      toast.success('Job deleted')
+      navigate('/dashboard')
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete job')
+    }
+  }
+
   const needsReviewRows = allRows.filter((r) => r.status === 'needs_review')
   const validPendingRows = needsReviewRows.filter((r) => isEditValid(getEdit(r)))
 
@@ -282,9 +541,12 @@ export default function JobDetails() {
     else toast.success(`All ${results.length} rows approved!`)
   }
 
+  // Filter to the page currently open in the PDF viewer, unless toggled off
+  const pageScoped = pageFilterOn ? rows.filter(r => r.pageNumber === pageNumber) : rows
+
   // Client-side search across multiple fields
   const filtered = search.trim()
-    ? rows.filter(r =>
+    ? pageScoped.filter(r =>
         [
           r.documentDescription,
           r.documentCategory,
@@ -302,7 +564,7 @@ export default function JobDetails() {
           r.extractionRemarks,
         ].some(v => v?.toLowerCase().includes(search.toLowerCase()))
       )
-    : rows
+    : pageScoped
 
   const isLoading = jobLoading || rowsLoading
 
@@ -401,7 +663,7 @@ export default function JobDetails() {
 
       {/* Split screen: uploaded document (left) | extraction results (right) */}
       <div className="flex gap-3 flex-1 min-h-0">
-        <DocumentPanel key={jobId} jobId={jobId} pageNumber={pageNumber} onPageChange={setPageNumber} />
+        <DocumentPanel key={jobId} jobId={jobId} pageNumber={pageNumber} onPageChange={setPageNumber} onDeleteBroken={handleDeleteJob} />
 
         <div className="w-3/5 flex flex-col gap-2 min-h-0">
 
@@ -425,6 +687,25 @@ export default function JobDetails() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPageFilterOn(v => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap border ${
+              pageFilterOn
+                ? 'bg-accent/15 border-accent/30 text-accent'
+                : 'bg-surface-card border-surface-border text-white/40 hover:text-white/70'
+            }`}
+            title={pageFilterOn ? 'Showing only records on this PDF page' : 'Showing records from all pages'}
+          >
+            {pageFilterOn ? `Page ${pageNumber} only` : 'All pages'}
+          </button>
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-surface-card border border-surface-border text-white/60 hover:text-white hover:border-white/20 transition-colors whitespace-nowrap"
+          >
+            + Add Record
+          </button>
+
           {filter === 'needs_review' && needsReviewRows.length > 0 && (
             <button
               onClick={handleApproveAllValid}
@@ -463,7 +744,9 @@ export default function JobDetails() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             <p className="text-white/40 text-sm font-medium">No rows found</p>
-            <p className="text-white/20 text-xs mt-1">Try changing the filter or clearing the search</p>
+            <p className="text-white/20 text-xs mt-1">
+              Try changing the filter, clearing the search{pageFilterOn ? ', or turning off the page filter' : ''}
+            </p>
           </div>
         ) : (
           <>
@@ -495,10 +778,11 @@ export default function JobDetails() {
               </thead>
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(row => {
-                  const isEditing = row.status === 'needs_review'
+                  const isEditing  = row.status === 'needs_review' || editingIds.has(row.id)
                   const edit       = getEdit(row)
                   const isValid    = isEditValid(edit)
                   const isSaving   = saving.has(row.id)
+                  const isDeleting = deletingIds.has(row.id)
                   const vendorFlag = row.reviewReason === 'vendor_unmatched' || row.reviewReason === 'low_confidence'
                   const glFlag     = row.reviewReason === 'gl_unmatched'     || row.reviewReason === 'low_confidence'
 
@@ -662,17 +946,49 @@ export default function JobDetails() {
 
                     {/* Action */}
                     <td className="px-4 py-3 whitespace-nowrap">
-                      {isEditing ? (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleApproveRow(row) }}
-                          disabled={!isValid || isSaving}
-                          className="text-[11px] font-medium px-3 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                        >
-                          {isSaving ? '…' : 'Approve'}
-                        </button>
-                      ) : (
-                        <span className="text-white/20">—</span>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {row.status === 'needs_review' ? (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleApproveRow(row) }}
+                            disabled={!isValid || isSaving}
+                            className="text-[11px] font-medium px-3 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                          >
+                            {isSaving ? '…' : 'Approve'}
+                          </button>
+                        ) : editingIds.has(row.id) ? (
+                          <>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleSaveManualEdit(row) }}
+                              disabled={!isValid || isSaving}
+                              className="text-[11px] font-medium px-2.5 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            >
+                              {isSaving ? '…' : 'Save'}
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); cancelEdit(row) }}
+                              className="text-[11px] font-medium px-2.5 py-1 rounded bg-white/5 border border-white/10 text-white/50 hover:bg-white/10 transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); startEdit(row) }}
+                              className="text-[11px] font-medium px-2.5 py-1 rounded bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteRow(row) }}
+                              disabled={isDeleting}
+                              className="text-[11px] font-medium px-2.5 py-1 rounded bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            >
+                              {isDeleting ? '…' : 'Delete'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
 
                   </tr>
@@ -686,10 +1002,15 @@ export default function JobDetails() {
           <div className="border-t border-surface-border px-4 py-3 flex items-center justify-between flex-shrink-0">
             <p className="text-xs text-white/30">
               Showing <span className="text-white/50">{filtered.length}</span> of{' '}
-              <span className="text-white/50">{rows.length}</span> rows
+              <span className="text-white/50">{pageScoped.length}</span> rows
               {filter && (
                 <span className="text-white/30">
                   {' '}· filtered by <span className="text-accent/70">{filter}</span>
+                </span>
+              )}
+              {pageFilterOn && (
+                <span className="text-white/30">
+                  {' '}· page <span className="text-accent/70">{pageNumber}</span> only
                 </span>
               )}
             </p>
@@ -706,6 +1027,14 @@ export default function JobDetails() {
 
         </div>
       </div>
+
+      {showAddModal && (
+        <AddRecordModal
+          defaultPageNumber={pageNumber}
+          onClose={() => setShowAddModal(false)}
+          onCreated={handleAddRecord}
+        />
+      )}
     </div>
   )
 }
