@@ -227,7 +227,7 @@ async function runEnrichment(jobId: string): Promise<void> {
 
   const [vendorMasters, chartOfAccounts] = await Promise.all([
     prisma.vendorMaster.findMany({ where: { clientId } }),
-    prisma.chartOfAccount.findMany({ where: { clientId } }),
+    prisma.chartOfAccount.findMany({ where: { clientId }, orderBy: { sortOrder: 'asc' } }),
   ]);
 
   console.log(

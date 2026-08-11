@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useDropzone } from 'react-dropzone'
 import toast from 'react-hot-toast'
 import { getJobs, uploadPDF, retryJob, deleteJob } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
 
 export default function Dashboard() {
+  const { clientId } = useParams()
   const [jobs, setJobs]           = useState([])
   const [loading, setLoading]     = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -16,7 +17,7 @@ export default function Dashboard() {
 
   function loadJobs() {
     setLoading(true)
-    getJobs()
+    getJobs(clientId)
       .then(setJobs)
       .catch(console.error)
       .finally(() => setLoading(false))
@@ -28,7 +29,7 @@ export default function Dashboard() {
       await retryJob(jobId)
       toast.success('Job re-queued for processing')
       loadJobs()
-      navigate(`/jobs/${jobId}`)
+      navigate(`/clients/${clientId}/jobs/${jobId}`)
     } catch (err) {
       toast.error(err.message || 'Retry failed')
     } finally {
@@ -62,8 +63,8 @@ export default function Dashboard() {
       setUploading(true)
       setUploadError('')
       try {
-        const { jobId } = await uploadPDF(file)
-        navigate(`/jobs/${jobId}`)
+        const { jobId } = await uploadPDF(clientId, file)
+        navigate(`/clients/${clientId}/jobs/${jobId}`)
       } catch (err) {
         setUploadError(err.message || 'Upload failed. Please try again.')
         setUploading(false)
@@ -245,7 +246,7 @@ export default function Dashboard() {
                           )}
                           {job.status !== 'failed' && (
                             <button
-                              onClick={() => navigate(job.status === 'pending_review' ? `/jobs/${job.id}/details?filter=needs_review` : `/jobs/${job.id}/details`)}
+                              onClick={() => navigate(job.status === 'pending_review' ? `/clients/${clientId}/jobs/${job.id}/details?filter=needs_review` : `/clients/${clientId}/jobs/${job.id}/details`)}
                               className="text-xs text-accent hover:text-accent/80 font-medium transition-colors"
                             >
                               {job.status === 'pending_review' ? 'Start Review →' : 'View Details →'}

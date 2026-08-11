@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getJobStatus, downloadExport } from '../lib/api'
 
 export default function Export() {
-  const { jobId } = useParams()
+  const { clientId, jobId } = useParams()
   const navigate  = useNavigate()
 
   const { data: job, isLoading } = useQuery({
@@ -84,7 +84,7 @@ export default function Export() {
       </div>
 
       <button
-        onClick={() => navigate('/dashboard')}
+        onClick={() => navigate(`/clients/${clientId}/dashboard`)}
         className="text-sm text-white/30 hover:text-white/60 transition-colors"
       >
         ← Back to dashboard

@@ -4,45 +4,9 @@ import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
 import { enqueueJob } from '../pipeline/runner.js';
 import { deleteUploadedFile } from '../utils/fileStorage.js';
-
-interface JwtPayload {
-  id: string;
-  email: string;
-  role: string;
-  clientId?: string;
-}
+import type { JwtPayload } from '@docuextract/types';
 
 export async function jobsRoutes(fastify: FastifyInstance) {
-  // GET /clients — list all clients (used by frontend dashboard)
-  fastify.get('/clients', {
-    preHandler: authenticate,
-    schema: {
-      tags: ['Jobs'],
-      summary: 'List all clients',
-      security: [{ bearerAuth: [] }],
-      response: {
-        200: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'string' },
-              name: { type: 'string' },
-              createdAt: { type: 'string', format: 'date-time' },
-            },
-          },
-        },
-        401: { $ref: 'ErrorResponse#' },
-      },
-    },
-  }, async (_request, reply) => {
-    const clients = await prisma.client.findMany({
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, createdAt: true },
-    });
-    return clients;
-  });
-
   // GET /jobs/:id/status — returns job status + row counts
   fastify.get('/jobs/:id/status', {
     preHandler: authenticate,
@@ -86,21 +50,25 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     return job;
   });
 
-  // GET /jobs — list recent jobs for the user's client
-  fastify.get('/jobs', {
+  // GET /clients/:clientId/jobs — list recent jobs for a client
+  fastify.get('/clients/:clientId/jobs', {
     preHandler: authenticate,
     schema: {
       tags: ['Jobs'],
-      summary: 'List recent jobs for the authenticated client (last 50)',
+      summary: 'List recent jobs for a client (last 50)',
       security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['clientId'],
+        properties: { clientId: { type: 'string' } },
+      },
       response: {
         200: { type: 'array', items: { $ref: 'Job#' } },
         401: { $ref: 'ErrorResponse#' },
       },
     },
   }, async (request, reply) => {
-    const jwtUser = request.user as JwtPayload;
-    const clientId = jwtUser.clientId ?? 'mct-vision-client-id';
+    const { clientId } = request.params as { clientId: string };
 
     const jobs = await prisma.job.findMany({
       where: { clientId },

@@ -34,14 +34,22 @@ export const register = (email, password, role = 'reviewer') =>
 // Clients
 export const getClients = () => request('/clients')
 
-// Jobs — /jobs returns all jobs for the JWT user's associated client
-export const getJobs = () => request('/jobs')
+export const getClient = (clientId) => request(`/clients/${clientId}`)
 
-export const uploadPDF = (file) => {
+export const createClient = (name) =>
+  request('/clients', { method: 'POST', body: JSON.stringify({ name }) })
+
+export const updateClient = (clientId, name) =>
+  request(`/clients/${clientId}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+
+// Jobs — scoped to a single client
+export const getJobs = (clientId) => request(`/clients/${clientId}/jobs`)
+
+function uploadFile(path, file) {
   const form = new FormData()
   form.append('file', file)
   const token = localStorage.getItem('token')
-  return fetch(`${BASE}/upload`, {
+  return fetch(`${BASE}${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: form,
@@ -55,6 +63,8 @@ export const uploadPDF = (file) => {
     return r.json()
   })
 }
+
+export const uploadPDF = (clientId, file) => uploadFile(`/clients/${clientId}/upload`, file)
 
 export const getJobStatus = (jobId) => request(`/jobs/${jobId}/status`)
 
@@ -127,3 +137,36 @@ export const downloadExport = (jobId) =>
 
 // Audit log
 export const getAuditLogs = () => request('/audit-logs')
+
+// Vendors — per-client vendor master list
+export const getVendors = (clientId) => request(`/clients/${clientId}/vendors`)
+
+export const createVendor = (clientId, data) =>
+  request(`/clients/${clientId}/vendors`, { method: 'POST', body: JSON.stringify(data) })
+
+export const updateVendor = (clientId, vendorId, data) =>
+  request(`/clients/${clientId}/vendors/${vendorId}`, { method: 'PUT', body: JSON.stringify(data) })
+
+export const deleteVendor = (clientId, vendorId) =>
+  request(`/clients/${clientId}/vendors/${vendorId}`, { method: 'DELETE' })
+
+export const bulkUploadVendors = (clientId, file) =>
+  uploadFile(`/clients/${clientId}/vendors/bulk-upload`, file)
+
+// GL Codes — per-client chart-of-account rules
+export const getGLCodes = (clientId) => request(`/clients/${clientId}/gl-codes`)
+
+export const createGLCode = (clientId, data) =>
+  request(`/clients/${clientId}/gl-codes`, { method: 'POST', body: JSON.stringify(data) })
+
+export const updateGLCode = (clientId, glId, data) =>
+  request(`/clients/${clientId}/gl-codes/${glId}`, { method: 'PUT', body: JSON.stringify(data) })
+
+export const deleteGLCode = (clientId, glId) =>
+  request(`/clients/${clientId}/gl-codes/${glId}`, { method: 'DELETE' })
+
+export const reorderGLCodes = (clientId, orderedIds) =>
+  request(`/clients/${clientId}/gl-codes/reorder`, { method: 'POST', body: JSON.stringify({ orderedIds }) })
+
+export const bulkUploadGLCodes = (clientId, file) =>
+  uploadFile(`/clients/${clientId}/gl-codes/bulk-upload`, file)

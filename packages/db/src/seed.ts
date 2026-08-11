@@ -216,7 +216,7 @@ async function seed() {
     const gl = glAccounts[i];
     await prisma.chartOfAccount.upsert({
       where: { id: `${client.id}-gl-${i}` },
-      update: { glCode: gl.glCode, glLabel: gl.glLabel, keywords: gl.keywords, vendorCodeOverride: gl.vendorCodeOverride ?? null },
+      update: { glCode: gl.glCode, glLabel: gl.glLabel, keywords: gl.keywords, vendorCodeOverride: gl.vendorCodeOverride ?? null, sortOrder: i },
       create: {
         id: `${client.id}-gl-${i}`,
         clientId: client.id,
@@ -224,6 +224,7 @@ async function seed() {
         glLabel: gl.glLabel,
         keywords: gl.keywords,
         vendorCodeOverride: gl.vendorCodeOverride ?? null,
+        sortOrder: i,
       },
     });
   }

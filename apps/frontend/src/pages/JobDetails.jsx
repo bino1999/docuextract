@@ -369,7 +369,7 @@ function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
 }
 
 export default function JobDetails() {
-  const { jobId }  = useParams()
+  const { clientId, jobId }  = useParams()
   const navigate   = useNavigate()
   const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
@@ -514,7 +514,7 @@ export default function JobDetails() {
     try {
       await deleteJob(jobId)
       toast.success('Job deleted')
-      navigate('/dashboard')
+      navigate(`/clients/${clientId}/dashboard`)
     } catch (err) {
       toast.error(err.message || 'Failed to delete job')
     }
@@ -545,7 +545,8 @@ export default function JobDetails() {
   const pageScoped = pageFilterOn ? rows.filter(r => r.pageNumber === pageNumber) : rows
 
   // Client-side search across multiple fields
-  const filtered = search.trim()
+  const searchTerm = search.trim().toLowerCase()
+  const filtered = searchTerm
     ? pageScoped.filter(r =>
         [
           r.documentDescription,
@@ -562,7 +563,7 @@ export default function JobDetails() {
           r.companyName,
           r.originalFilename,
           r.extractionRemarks,
-        ].some(v => v?.toLowerCase().includes(search.toLowerCase()))
+        ].some(v => v?.toLowerCase().includes(searchTerm))
       )
     : pageScoped
 
@@ -650,7 +651,7 @@ export default function JobDetails() {
             </button>
           )}
           <button
-            onClick={() => navigate(`/jobs/${jobId}/export`)}
+            onClick={() => navigate(`/clients/${clientId}/jobs/${jobId}/export`)}
             className="flex items-center gap-1.5 bg-accent hover:bg-accent/90 text-white text-xs font-medium px-2.5 py-1.5 rounded-md transition-colors"
           >
             <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1015,7 +1016,7 @@ export default function JobDetails() {
               )}
             </p>
             <button
-              onClick={() => navigate(`/jobs/${jobId}/export`)}
+              onClick={() => navigate(`/clients/${clientId}/jobs/${jobId}/export`)}
               className="text-xs text-accent hover:underline font-medium"
             >
               Export all to Excel →

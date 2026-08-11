@@ -17,7 +17,7 @@ const STEP_LABELS = {
 }
 
 export default function JobStatus() {
-  const { jobId } = useParams()
+  const { clientId, jobId } = useParams()
   const navigate  = useNavigate()
   const queryClient = useQueryClient()
   const [retrying, setRetrying] = useState(false)
@@ -31,7 +31,7 @@ export default function JobStatus() {
 
   useEffect(() => {
     if (!job) return
-    if (job.status === 'complete') navigate(`/jobs/${jobId}/details`)
+    if (job.status === 'complete') navigate(`/clients/${clientId}/jobs/${jobId}/details`)
     // 'pending_review' stays on this page — shows review prompt below
   }, [job?.status])
 
@@ -121,7 +121,7 @@ export default function JobStatus() {
             {job.reviewRows ?? 'Some'} rows need your attention
           </p>
           <button
-            onClick={() => navigate(`/jobs/${jobId}/details?filter=needs_review`)}
+            onClick={() => navigate(`/clients/${clientId}/jobs/${jobId}/details?filter=needs_review`)}
             className="bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium px-5 py-2 rounded-lg transition-colors"
           >
             Start review →

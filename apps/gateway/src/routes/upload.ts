@@ -3,17 +3,10 @@ import { saveUploadedFile } from '../utils/fileStorage.js';
 import { authenticate } from '../middleware/auth.js';
 import { prisma } from '@docuextract/db';
 import { enqueueJob } from '../pipeline/runner.js';
-
-// JWT payload shape
-interface JwtPayload {
-  id: string;
-  email: string;
-  role: string;
-  clientId?: string;
-}
+import type { JwtPayload } from '@docuextract/types';
 
 export async function uploadRoutes(fastify: FastifyInstance) {
-  fastify.post('/upload', {
+  fastify.post('/clients/:clientId/upload', {
     preHandler: authenticate,
     schema: {
       tags: ['Upload'],
@@ -23,6 +16,11 @@ export async function uploadRoutes(fastify: FastifyInstance) {
         'Include the outlet code in the filename (e.g. `MCT_F5063_Dec2025.pdf`) ' +
         'so the outlet code is auto-detected.',
       security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['clientId'],
+        properties: { clientId: { type: 'string' } },
+      },
       response: {
         201: {
           type: 'object',
@@ -37,6 +35,7 @@ export async function uploadRoutes(fastify: FastifyInstance) {
       },
     },
   }, async (request, reply) => {
+    const { clientId } = request.params as { clientId: string };
     const data = await request.file();
     if (!data) {
       return reply.status(400).send({ error: 'No file uploaded' });
@@ -53,14 +52,12 @@ export async function uploadRoutes(fastify: FastifyInstance) {
     // Save file locally (no MinIO for now — local storage for testing)
     const { jobId, filePath } = await saveUploadedFile(data);
 
-    // Use requesting user's clientId if available, otherwise fall back to the seeded MCT Vision client
     const jwtUser = request.user as JwtPayload;
-    const clientId = jwtUser.clientId ?? 'mct-vision-client-id';
 
     // Verify client exists
     const client = await prisma.client.findUnique({ where: { id: clientId } });
     if (!client) {
-      return reply.status(400).send({ error: 'Client not found. Please run the database seed first.' });
+      return reply.status(400).send({ error: 'Client not found' });
     }
 
     // Create job record

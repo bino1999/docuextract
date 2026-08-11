@@ -12,6 +12,9 @@ import { uploadRoutes } from './routes/upload.js';
 import { jobsRoutes } from './routes/jobs.js';
 import { exportRoutes } from './routes/export.js';
 import { reviewRoutes } from './routes/review.js';
+import { clientsRoutes } from './routes/clients.js';
+import { vendorsRoutes } from './routes/vendors.js';
+import { chartOfAccountsRoutes } from './routes/chartOfAccounts.js';
 import { registerRateLimit } from './middleware/rateLimit.js';
 import { recoverStuckJobs } from './pipeline/recovery.js';
 
@@ -36,10 +39,13 @@ const start = async () => {
       },
       tags: [
         { name: 'Auth', description: 'Register and login to receive a JWT token' },
+        { name: 'Clients', description: 'Create and manage clients' },
         { name: 'Upload', description: 'Upload PDF statements to trigger extraction' },
         { name: 'Jobs', description: 'Monitor job status and retrieve extracted rows' },
         { name: 'Review', description: 'Approve or correct rows that need manual review' },
         { name: 'Export', description: 'Download approved transactions as Excel' },
+        { name: 'Vendors', description: 'Manage a client\'s vendor master list' },
+        { name: 'GL Codes', description: 'Manage a client\'s GL/chart-of-account rules' },
         { name: 'System', description: 'Health check' },
       ],
     },
@@ -151,6 +157,9 @@ const start = async () => {
   await fastify.register(jobsRoutes, { prefix: '/api' });
   await fastify.register(reviewRoutes, { prefix: '/api' });
   await fastify.register(exportRoutes, { prefix: '/api' });
+  await fastify.register(clientsRoutes, { prefix: '/api' });
+  await fastify.register(vendorsRoutes, { prefix: '/api' });
+  await fastify.register(chartOfAccountsRoutes, { prefix: '/api' });
 
   // ── Serve the built frontend (single-service deploy) ───────────────────────
   const frontendDist = process.env.FRONTEND_DIST_DIR

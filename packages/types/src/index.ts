@@ -97,3 +97,35 @@ export interface EnrichmentJobData {
   jobId: string;
   clientId: string;
 }
+
+export interface Client {
+  id: string;
+  name: string;
+  createdAt: Date;
+}
+
+export interface VendorMaster {
+  id: string;
+  clientId: string;
+  vendorName: string;
+  vendorCode: string;
+  creditorType: CreditorType;
+  aliases: string[];
+}
+
+export interface ChartOfAccount {
+  id: string;
+  clientId: string;
+  glCode: string;
+  glLabel: string;
+  keywords: string[];
+  vendorCodeOverride?: string | null;
+  outletOverride?: string | null;
+  sortOrder: number;
+}
+
+export interface JwtPayload {
+  id: string;
+  email: string;
+  role: UserRole;
+}

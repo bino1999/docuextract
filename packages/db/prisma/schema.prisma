@@ -87,7 +87,7 @@ model AuditLog {
 
 model Client {
   id        String   @id @default(uuid())
-  name      String
+  name      String   @unique
   createdAt DateTime @default(now())
 
   jobs            Job[]
@@ -107,6 +107,7 @@ model VendorMaster {
 
   client Client @relation(fields: [clientId], references: [id])
 
+  @@unique([clientId, vendorCode])
   @@map("vendor_master")
 }
 
@@ -118,9 +119,12 @@ model ChartOfAccount {
   keywords           String[]
   vendorCodeOverride String?
   outletOverride     String?
+  sortOrder          Int     @default(0)
 
   client Client @relation(fields: [clientId], references: [id])
 
+  @@unique([clientId, vendorCodeOverride])
+  @@index([clientId, sortOrder])
   @@map("chart_of_accounts")
 }
 

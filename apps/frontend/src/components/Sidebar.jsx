@@ -1,71 +1,87 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { getClients } from '../lib/api'
+import { getClient } from '../lib/api'
+
+// Sidebar renders as a sibling of <Outlet> inside AppShell, not as a child route
+// element itself — useParams() only sees params from the matched route branch that
+// actually wraps a component, which doesn't include Sidebar. Parse clientId from the
+// URL directly instead so it works regardless of route nesting.
+function useClientIdFromPath() {
+  const location = useLocation()
+  const match = location.pathname.match(/^\/clients\/([^/]+)/)
+  return match ? match[1] : null
+}
 
 export default function Sidebar() {
-  const [clients, setClients] = useState([])
+  const urlClientId = useClientIdFromPath()
+  const [client, setClient] = useState(null)
   const navigate = useNavigate()
-  const location = useLocation()
+
+  // Remember the last client the user was working in so the logo/home link and
+  // nav still know where "home" is on client-agnostic pages like Audit Log.
+  useEffect(() => {
+    if (urlClientId) localStorage.setItem('lastClientId', urlClientId)
+  }, [urlClientId])
+
+  const clientId = urlClientId ?? localStorage.getItem('lastClientId')
 
   useEffect(() => {
-    getClients().then(setClients).catch(console.error)
-  }, [])
+    if (!clientId) return
+    getClient(clientId).then(setClient).catch(console.error)
+  }, [clientId])
 
   function handleLogout() {
     localStorage.removeItem('token')
+    localStorage.removeItem('role')
     navigate('/login')
   }
+
+  const navLinkClass = ({ isActive }) =>
+    `flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+      isActive
+        ? 'bg-accent-muted text-accent'
+        : 'text-white/60 hover:bg-surface-raised hover:text-white'
+    }`
 
   return (
     <aside className="w-56 bg-surface-card border-r border-surface-border flex flex-col">
       {/* Logo */}
       <div className="p-5 border-b border-surface-border">
-        <NavLink to="/dashboard" className="font-mono text-accent font-medium tracking-tight hover:text-accent/80 transition-colors">
+        <NavLink to={clientId ? `/clients/${clientId}/dashboard` : '/select-client'} className="font-mono text-accent font-medium tracking-tight hover:text-accent/80 transition-colors">
           DocuExtract
         </NavLink>
       </div>
 
-      {/* Client list */}
+      {/* Current client */}
+      <div className="p-3 border-b border-surface-border">
+        <p className="text-xs text-white/40 uppercase tracking-wider px-2 mb-2">Client</p>
+        <div className="flex items-center gap-2 px-2 py-1.5">
+          <span className="w-6 h-6 rounded-full bg-surface-raised flex items-center justify-center text-[10px] font-mono text-white/60 flex-shrink-0">
+            {client?.name ? client.name.slice(0, 2).toUpperCase() : '··'}
+          </span>
+          <span className="text-sm text-white truncate">{client?.name ?? 'Loading…'}</span>
+        </div>
+        <NavLink to="/select-client" className="block px-2 mt-1 text-xs text-accent hover:text-accent/80 transition-colors">
+          Switch client →
+        </NavLink>
+      </div>
+
+      {/* Nav */}
       <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-        <p className="text-xs text-white/40 uppercase tracking-wider px-2 mb-2">
-          Clients
-        </p>
-        {clients.map((client) => {
-          const isActive = location.search.includes(`client=${client.id}`)
-          return (
-            <NavLink
-              key={client.id}
-              to={`/dashboard?client=${client.id}`}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-                isActive
-                  ? 'bg-accent-muted text-accent'
-                  : 'text-white/60 hover:bg-surface-raised hover:text-white'
-              }`}
-            >
-              <span className="w-6 h-6 rounded-full bg-surface-raised flex items-center justify-center text-[10px] font-mono text-white/60 flex-shrink-0">
-                {client.name.slice(0, 2).toUpperCase()}
-              </span>
-              <span className="truncate">{client.name}</span>
-            </NavLink>
-          )
-        })}
-        {clients.length === 0 && (
-          <p className="text-xs text-white/20 px-2 py-1">No clients found</p>
-        )}
+        <NavLink to={`/clients/${clientId}/dashboard`} className={navLinkClass}>
+          <span>Dashboard</span>
+        </NavLink>
+        <NavLink to={`/clients/${clientId}/vendors`} className={navLinkClass}>
+          <span>Vendors</span>
+        </NavLink>
+        <NavLink to={`/clients/${clientId}/gl-codes`} className={navLinkClass}>
+          <span>GL Codes</span>
+        </NavLink>
       </nav>
 
       {/* Audit Log */}
       <nav className="p-3 border-t border-surface-border">
-        <NavLink
-          to="/audit-log"
-          className={({ isActive }) =>
-            `flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-              isActive
-                ? 'bg-accent-muted text-accent'
-                : 'text-white/60 hover:bg-surface-raised hover:text-white'
-            }`
-          }
-        >
+        <NavLink to="/audit-log" className={navLinkClass}>
           <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
           </svg>
