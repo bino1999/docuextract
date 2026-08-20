@@ -6,9 +6,10 @@ import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import toast from 'react-hot-toast'
 import {
   getJobStatus, getJobRows, getReviewSummary, getJobFileUrl, approveRow,
-  createRow, updateRowFields, deleteRow, deleteJob,
+  createRow, updateRowFields, deleteRow, deleteJob, getVendors, getGLCodes,
 } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
+import MappingPickerModal from '../components/MappingPickerModal'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
@@ -219,7 +220,7 @@ function DocumentPanel({ jobId, pageNumber, onPageChange, onDeleteBroken }) {
   )
 }
 
-function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
+function AddRecordModal({ defaultPageNumber, vendorOptions, glOptions, onClose, onCreated }) {
   const [form, setForm] = useState({
     outletCode: '',
     date: '',
@@ -239,9 +240,26 @@ function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
     extractionRemarks: '',
   })
   const [saving, setSaving] = useState(false)
+  const [activePicker, setActivePicker] = useState(null) // 'vendor' | 'account' | null
 
   function set(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      const next = { ...prev, [field]: value }
+      // Typing a code that matches this client's master data auto-fills the paired label.
+      if (field === 'glCode') {
+        const match = glOptions.find((g) => g.glCode === value)
+        if (match) next.glLabel = match.glLabel
+      }
+      if (field === 'vendorCode') {
+        const match = vendorOptions.find((v) => v.vendorCode === value)
+        if (match) next.vendorNameMatched = match.vendorName
+      }
+      return next
+    })
+  }
+
+  function setFields(fields) {
+    setForm((prev) => ({ ...prev, ...fields }))
   }
 
   const isValid = Boolean(
@@ -331,11 +349,31 @@ function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
           </div>
           <div>
             <label className={labelClass}>Vendor Code</label>
-            <input className={inputClass} value={form.vendorCode} onChange={(e) => set('vendorCode', e.target.value)} placeholder="4000/I01" />
+            <div className="flex items-center gap-1.5">
+              <input className={inputClass} value={form.vendorCode} onChange={(e) => set('vendorCode', e.target.value)} placeholder="4000/I01" />
+              <button
+                type="button"
+                onClick={() => setActivePicker('vendor')}
+                title="Map vendor code"
+                className="flex-shrink-0 text-[10px] font-medium px-2 py-1.5 rounded bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+              >
+                Map
+              </button>
+            </div>
           </div>
           <div>
             <label className={labelClass}>Account Code</label>
-            <input className={inputClass} value={form.glCode} onChange={(e) => set('glCode', e.target.value)} placeholder="6011/000" />
+            <div className="flex items-center gap-1.5">
+              <input className={inputClass} value={form.glCode} onChange={(e) => set('glCode', e.target.value)} placeholder="6011/000" />
+              <button
+                type="button"
+                onClick={() => setActivePicker('account')}
+                title="Map account code"
+                className="flex-shrink-0 text-[10px] font-medium px-2 py-1.5 rounded bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+              >
+                Map
+              </button>
+            </div>
           </div>
           <div className="col-span-2">
             <label className={labelClass}>Account Description</label>
@@ -364,6 +402,25 @@ function AddRecordModal({ defaultPageNumber, onClose, onCreated }) {
           </button>
         </div>
       </form>
+
+      {activePicker && (
+        <MappingPickerModal
+          title={activePicker === 'vendor' ? 'Select Vendor Code' : 'Select Account Code'}
+          items={
+            activePicker === 'vendor'
+              ? vendorOptions.map((v) => ({ id: v.id, code: v.vendorCode, label: v.vendorName }))
+              : glOptions.map((g) => ({ id: g.id, code: g.glCode, label: g.glLabel }))
+          }
+          onSelect={(item) => {
+            setFields(
+              activePicker === 'vendor'
+                ? { vendorCode: item.code, vendorNameMatched: item.label }
+                : { glCode: item.code, glLabel: item.label }
+            )
+          }}
+          onClose={() => setActivePicker(null)}
+        />
+      )}
     </div>
   )
 }
@@ -408,6 +465,22 @@ export default function JobDetails() {
     staleTime: 0,
   })
 
+  // This client's vendor/GL master lists, used for the "Map Vendor"/"Map Account" pickers
+  // and to auto-fill the paired label when a reviewer types a known code by hand.
+  const { data: vendorOptions = [] } = useQuery({
+    queryKey: ['vendors', clientId],
+    queryFn:  () => getVendors(clientId),
+  })
+
+  const { data: glOptions = [] } = useQuery({
+    queryKey: ['glCodes', clientId],
+    queryFn:  () => getGLCodes(clientId),
+  })
+
+  const [mappingPicker, setMappingPicker] = useState(null) // { type: 'vendor' | 'account', row }
+  const openVendorPicker  = (row) => setMappingPicker({ type: 'vendor', row })
+  const openAccountPicker = (row) => setMappingPicker({ type: 'account', row })
+
   // Seed edit state for any needs_review row we haven't started editing yet,
   // without clobbering edits already in progress.
   useEffect(() => {
@@ -429,9 +502,26 @@ export default function JobDetails() {
   }
 
   function updateEdit(row, field, value) {
+    setEdits((prev) => {
+      const current = prev[row.id] ?? initialEdit(row)
+      const next = { ...current, [field]: value }
+      // Typing a code that matches this client's master data auto-fills the paired label.
+      if (field === 'glCode') {
+        const match = glOptions.find((g) => g.glCode === value)
+        if (match) next.glLabel = match.glLabel
+      }
+      if (field === 'vendorCode') {
+        const match = vendorOptions.find((v) => v.vendorCode === value)
+        if (match) next.vendorNameMatched = match.vendorName
+      }
+      return { ...prev, [row.id]: next }
+    })
+  }
+
+  function updateEditFields(row, fields) {
     setEdits((prev) => ({
       ...prev,
-      [row.id]: { ...(prev[row.id] ?? initialEdit(row)), [field]: value },
+      [row.id]: { ...(prev[row.id] ?? initialEdit(row)), ...fields },
     }))
   }
 
@@ -858,9 +948,21 @@ export default function JobDetails() {
 
                     {/* Vendor Code */}
                     <td className="px-4 py-3 font-mono whitespace-nowrap">
-                      {cell('vendorCode', row.vendorCode
-                        ? <span className="text-white/60">{row.vendorCode}</span>
-                        : <span className="text-amber-400/60">—</span>, { placeholder: '4000/I01', highlight: vendorFlag })}
+                      <div className="flex items-center gap-1">
+                        {cell('vendorCode', row.vendorCode
+                          ? <span className="text-white/60">{row.vendorCode}</span>
+                          : <span className="text-amber-400/60">—</span>, { placeholder: '4000/I01', highlight: vendorFlag })}
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openVendorPicker(row) }}
+                            title="Map vendor code"
+                            className="flex-shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+                          >
+                            Map
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     {/* Vendor Name */}
@@ -881,9 +983,21 @@ export default function JobDetails() {
 
                     {/* Account Code (GL Code) */}
                     <td className="px-4 py-3 font-mono whitespace-nowrap">
-                      {cell('glCode', row.glCode
-                        ? <span className="text-white/60">{row.glCode}</span>
-                        : <span className="text-amber-400/60">—</span>, { placeholder: '6011/000', highlight: glFlag })}
+                      <div className="flex items-center gap-1">
+                        {cell('glCode', row.glCode
+                          ? <span className="text-white/60">{row.glCode}</span>
+                          : <span className="text-amber-400/60">—</span>, { placeholder: '6011/000', highlight: glFlag })}
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openAccountPicker(row) }}
+                            title="Map account code"
+                            className="flex-shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+                          >
+                            Map
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     {/* Account Description (GL Label) */}
@@ -1032,8 +1146,30 @@ export default function JobDetails() {
       {showAddModal && (
         <AddRecordModal
           defaultPageNumber={pageNumber}
+          vendorOptions={vendorOptions}
+          glOptions={glOptions}
           onClose={() => setShowAddModal(false)}
           onCreated={handleAddRecord}
+        />
+      )}
+
+      {mappingPicker && (
+        <MappingPickerModal
+          title={mappingPicker.type === 'vendor' ? 'Select Vendor Code' : 'Select Account Code'}
+          items={
+            mappingPicker.type === 'vendor'
+              ? vendorOptions.map((v) => ({ id: v.id, code: v.vendorCode, label: v.vendorName }))
+              : glOptions.map((g) => ({ id: g.id, code: g.glCode, label: g.glLabel }))
+          }
+          onSelect={(item) => {
+            updateEditFields(
+              mappingPicker.row,
+              mappingPicker.type === 'vendor'
+                ? { vendorCode: item.code, vendorNameMatched: item.label }
+                : { glCode: item.code, glLabel: item.label }
+            )
+          }}
+          onClose={() => setMappingPicker(null)}
         />
       )}
     </div>
