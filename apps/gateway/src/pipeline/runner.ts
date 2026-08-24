@@ -265,7 +265,7 @@ async function runEnrichment(jobId: string): Promise<void> {
       const rawNameUpper = tx.vendorNameRaw.toUpperCase();
 
       if (rawNameUpper.includes('FOCUS POINT')) {
-        const fpCode = disambiguateFocusPoint(tx.documentDescription, tx.invoiceNumber ?? '');
+        const fpCode = disambiguateFocusPoint(tx.documentDescription, tx.invoiceNumber ?? '', tx.vendorNameRaw);
         const fpVendor = vendorMasters.find((v) => v.vendorCode === fpCode);
         if (fpVendor) {
           vendorCode = fpVendor.vendorCode;
@@ -281,8 +281,8 @@ async function runEnrichment(jobId: string): Promise<void> {
         }
       }
 
-      const glResult = assignGLCode(vendorCode, tx.documentCategory, tx.documentDescription, chartOfAccounts);
-      const routeResult = routeRow(vendorCode, glResult.glCode, tx.confidence, tx.reviewReason);
+      const glResult = assignGLCode(vendorCode, tx.documentCategory, tx.documentDescription, chartOfAccounts, tx.outletCode);
+      const routeResult = routeRow(vendorCode, glResult.glCode, tx.confidence, tx.reviewReason, tx.documentCategory);
       const { status, reviewReason } = routeResult;
 
       if (status === 'approved') approvedCount++;

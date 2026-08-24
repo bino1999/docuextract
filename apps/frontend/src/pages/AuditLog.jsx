@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { getAuditLogs } from '../lib/api'
 
 const ACTION_LABELS = {
@@ -30,23 +30,19 @@ function formatDateTime(iso) {
 }
 
 export default function AuditLog() {
-  const [logs, setLogs]       = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState('')
-
-  useEffect(() => {
-    getAuditLogs()
-      .then(setLogs)
-      .catch((err) => setError(err.message || 'Failed to load audit logs'))
-      .finally(() => setLoading(false))
-  }, [])
+  const { data: logs = [], isLoading: loading, isError, error, refetch } = useQuery({
+    queryKey: ['auditLogs'],
+    queryFn:  getAuditLogs,
+  })
 
   return (
     <div className="w-full space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-medium text-white">Audit Log</h1>
-        <p className="text-white/40 text-sm mt-1">Track who did what and when</p>
+        <p className="text-white/40 text-sm mt-1">
+          Track who did what and when — activity across every client, not just the one you're currently viewing.
+        </p>
       </div>
 
       {loading && (
@@ -55,13 +51,19 @@ export default function AuditLog() {
         </div>
       )}
 
-      {error && (
-        <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3">
-          <p className="text-red-400 text-sm">{error}</p>
+      {isError && (
+        <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 flex items-center justify-between gap-4">
+          <p className="text-red-400 text-sm">{error?.message || 'Failed to load audit logs'}</p>
+          <button
+            onClick={() => refetch()}
+            className="text-xs font-medium px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors flex-shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {!loading && !error && logs.length === 0 && (
+      {!loading && !isError && logs.length === 0 && (
         <div className="text-center py-20">
           <p className="text-white/40 text-sm">No activity recorded yet</p>
         </div>
@@ -101,7 +103,7 @@ export default function AuditLog() {
                           {ACTION_LABELS[log.action] ?? log.action}
                         </span>
                       </td>
-                      <td className="px-6 py-4 font-mono text-xs text-white/40 truncate max-w-xs">
+                      <td className="px-6 py-4 font-mono text-xs text-white/40 truncate max-w-xs" title={log.detail ?? undefined}>
                         {log.detail ?? '—'}
                       </td>
                     </tr>

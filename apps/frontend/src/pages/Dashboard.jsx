@@ -1,26 +1,32 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDropzone } from 'react-dropzone'
 import toast from 'react-hot-toast'
 import { getJobs, uploadPDF, retryJob, deleteJob } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
+import ConfirmModal from '../components/ConfirmModal'
 
 export default function Dashboard() {
   const { clientId } = useParams()
-  const [jobs, setJobs]           = useState([])
-  const [loading, setLoading]     = useState(true)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [retrying, setRetrying]   = useState(null)
   const [deleting, setDeleting]   = useState(null)
-  const navigate = useNavigate()
+  const [confirmDeleteJob, setConfirmDeleteJob] = useState(null)
 
-  function loadJobs() {
-    setLoading(true)
-    getJobs(clientId)
-      .then(setJobs)
-      .catch(console.error)
-      .finally(() => setLoading(false))
+  // Keyed by clientId so switching clients (even without a full page reload)
+  // always refetches instead of leaving the previous client's jobs on screen.
+  const { data: jobs = [], isLoading: loading } = useQuery({
+    queryKey: ['jobs', clientId],
+    queryFn:  () => getJobs(clientId),
+  })
+
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ['jobs', clientId] })
   }
 
   async function handleRetry(jobId) {
@@ -28,7 +34,7 @@ export default function Dashboard() {
     try {
       await retryJob(jobId)
       toast.success('Job re-queued for processing')
-      loadJobs()
+      await refresh()
       navigate(`/clients/${clientId}/jobs/${jobId}`)
     } catch (err) {
       toast.error(err.message || 'Retry failed')
@@ -37,23 +43,20 @@ export default function Dashboard() {
     }
   }
 
-  async function handleDelete(jobId) {
-    if (!window.confirm('Delete this file and all its extracted records? This cannot be undone.')) return
+  async function handleDelete() {
+    const jobId = confirmDeleteJob
+    setConfirmDeleteJob(null)
     setDeleting(jobId)
     try {
       await deleteJob(jobId)
       toast.success('Job deleted')
-      loadJobs()
+      await refresh()
     } catch (err) {
       toast.error(err.message || 'Delete failed')
     } finally {
       setDeleting(null)
     }
   }
-
-  useEffect(() => {
-    loadJobs()
-  }, [])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { 'application/pdf': ['.pdf'] },
@@ -69,6 +72,12 @@ export default function Dashboard() {
         setUploadError(err.message || 'Upload failed. Please try again.')
         setUploading(false)
       }
+    },
+    onDropRejected: (rejections) => {
+      const reason = rejections[0]?.errors?.[0]?.code === 'too-many-files'
+        ? 'Drop one file at a time.'
+        : 'Only PDF files are supported.'
+      setUploadError(reason)
     },
   })
 
@@ -237,7 +246,7 @@ export default function Dashboard() {
                           )}
                           {(job.status === 'failed' || job.fileMissing) && (
                             <button
-                              onClick={() => handleDelete(job.id)}
+                              onClick={() => setConfirmDeleteJob(job.id)}
                               disabled={deleting === job.id}
                               className="text-xs text-red-400 hover:text-red-300 font-medium transition-colors disabled:opacity-50"
                             >
@@ -278,6 +287,15 @@ export default function Dashboard() {
             Upload a vendor statement PDF to get started
           </p>
         </div>
+      )}
+
+      {confirmDeleteJob && (
+        <ConfirmModal
+          title="Delete this file?"
+          message="This will remove the file and all its extracted records. This cannot be undone."
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDeleteJob(null)}
+        />
       )}
     </div>
   )

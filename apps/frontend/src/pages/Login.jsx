@@ -18,8 +18,8 @@ export default function Login() {
       localStorage.setItem('token', token)
       localStorage.setItem('role', user.role)
       navigate('/select-client')
-    } catch {
-      setError('Invalid email or password.')
+    } catch (err) {
+      setError(err.message || 'Invalid email or password.')
     } finally {
       setLoading(false)
     }
@@ -42,10 +42,11 @@ export default function Login() {
         <div className="bg-surface-card border border-surface-border rounded-xl p-8">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm text-white/60 mb-1.5">
+              <label htmlFor="login-email" className="block text-sm text-white/60 mb-1.5">
                 Email
               </label>
               <input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -56,10 +57,11 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="block text-sm text-white/60 mb-1.5">
+              <label htmlFor="login-password" className="block text-sm text-white/60 mb-1.5">
                 Password
               </label>
               <input
+                id="login-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

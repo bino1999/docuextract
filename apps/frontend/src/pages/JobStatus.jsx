@@ -12,7 +12,7 @@ const TERMINAL = ['complete', 'pending_review', 'failed']
 const STEP_LABELS = {
   queued:     'Job queued — waiting for a worker',
   extracting: 'Reading transactions from PDF…',
-  enriching:  'Matching vendor codes and GL accounts…',
+  enriching:  'Matching vendor codes and account codes…',
   complete:   'Processing complete',
 }
 
@@ -22,7 +22,7 @@ export default function JobStatus() {
   const queryClient = useQueryClient()
   const [retrying, setRetrying] = useState(false)
 
-  const { data: job } = useQuery({
+  const { data: job, isError, refetch } = useQuery({
     queryKey: ['job', jobId],
     queryFn:  () => getJobStatus(jobId),
     refetchInterval: (query) =>
@@ -40,9 +40,10 @@ export default function JobStatus() {
     try {
       await retryJob(jobId)
       toast.success('Job re-queued for processing')
-      queryClient.invalidateQueries({ queryKey: ['job', jobId] })
+      await queryClient.invalidateQueries({ queryKey: ['job', jobId] })
     } catch (err) {
       toast.error(err.message || 'Retry failed')
+    } finally {
       setRetrying(false)
     }
   }
@@ -63,7 +64,24 @@ export default function JobStatus() {
         )}
       </div>
 
-      {/* Progress stepper */}
+      {/* Fetch error — the polling query itself failed (network/server), distinct
+          from the job's own 'failed' status handled further down */}
+      {isError && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-5 flex items-center justify-between gap-4">
+          <p className="text-red-400 text-sm">Couldn't load this job's status.</p>
+          <button
+            onClick={() => refetch()}
+            className="text-xs font-medium px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors flex-shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Progress stepper — skipped once the job has actually failed, since we
+          don't know which stage it died at and an all-unlit stepper reads as
+          "never started" rather than "failed partway"; the error card below covers it. */}
+      {job?.status !== 'failed' && (
       <div className="space-y-4">
         {STEPS.map((step, i) => {
           const done   = i < currentStep
@@ -97,6 +115,7 @@ export default function JobStatus() {
           )
         })}
       </div>
+      )}
 
       {/* Stats — visible once enrichment / review stage reached */}
       {job && ['pending_review', 'complete'].includes(job.status) && (
@@ -153,6 +172,13 @@ export default function JobStatus() {
           </button>
         </div>
       )}
+
+      <button
+        onClick={() => navigate(`/clients/${clientId}/dashboard`)}
+        className="text-sm text-white/30 hover:text-white/60 transition-colors"
+      >
+        ← Back to dashboard
+      </button>
     </div>
   )
 }

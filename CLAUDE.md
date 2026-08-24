@@ -10,12 +10,27 @@ an LLM (LlamaCloud LlamaExtract) extracts line items, a pipeline auto-matches ea
 vendor code and a GL (General Ledger / account) code, and rows that can't be confidently
 matched are routed to a human reviewer through the frontend before being exported to Excel.
 
-The system is currently single-tenant in practice: one `Client` row ("MCT Vision Sdn Bhd")
-exists in the DB, and two request handlers hardcode a fallback to that client's id
-(`apps/gateway/src/routes/upload.ts`, `apps/gateway/src/routes/jobs.ts`, both fall back to
-`'mct-vision-client-id'` because JWTs never carry a `clientId` and `User` has no `clientId`
-column). The frontend sidebar renders a client list (`GET /api/clients`) but the selection
-doesn't actually scope any requests yet.
+The system is multi-tenant in the data model and end-to-end request flow: `Client`,
+`VendorMaster`, and `ChartOfAccount` all carry `clientId`, every route that touches them is
+`/clients/:clientId/...` and filters by it, and the frontend (`SelectClient.jsx` →
+`/clients/:clientId/dashboard`, `/vendors`, `/gl-codes`, ...) threads the selected client through
+the URL, not a hardcoded id. `packages/db/src/seed.ts` seeds one demo client ("MCT Vision Sdn
+Bhd") but the app isn't limited to it — `POST /clients` plus the vendor/GL CRUD and `.xlsx`
+bulk-upload routes (`routes/vendors.ts`, `routes/chartOfAccounts.ts`) let a new client be fully
+onboarded via the API.
+
+See `ACCOUNT_CODE_REFERENCE.md` for the detailed, plain-language reference on how GL/Account Code
+matching actually works — the exact priority order, worked examples verified against the real
+Standard Ledger, and known limitations. It's the source of truth for that logic; the summary below
+in "Enrichment" is intentionally short. Keep `ACCOUNT_CODE_REFERENCE.md` updated whenever
+`glMapper.ts`, the `ChartOfAccount` schema, or the seeded rules in `seed.ts` change.
+
+What's *not* enforced is per-user client access: JWTs (`routes/auth.ts`) carry only
+`{ id, email, role }`, `User` has no `clientId` column, and `authenticate()`
+(`middleware/auth.ts`) just checks the JWT is valid — it never checks that the caller is allowed
+to touch the `clientId` in the URL. Any authenticated user, any role, can hit any client's routes
+by changing the id in the path. This is the accepted current design, not a bug to fix — treat it
+as intentional unless a task explicitly asks for per-client user scoping.
 
 ## Monorepo layout
 
@@ -87,25 +102,53 @@ This is the core flow and spans multiple files in `apps/gateway/src/pipeline/`:
    once per job):
    - **Vendor matching** (`vendorMatcher.ts`) — fuzzy match (Fuse.js, threshold 0.35) against that
      client's `VendorMaster.vendorName`/`aliases`. `specialRules.ts` runs first for known
-     multi-code vendors that need disambiguation by description/invoice-number regex (currently
-     just "Focus Point") before falling through to fuzzy matching.
-   - **GL code matching** (`glMapper.ts`, `assignGLCode()`) — 3-tier priority: (1) exact
-     `vendorCodeOverride` match on the client's `ChartOfAccount` rows always wins regardless of
-     description; (2) else, case-insensitive substring keyword match against
-     `documentDescription`, first matching rule in array order wins; (3) else `glCode: null` and
-     `glMatchMethod: 'fallback'` — not an error, it's the designed signal for human review. GL
-     code and "account code" are the same thing (the export report labels the column "Account
-     Code"). Note: `ChartOfAccount.vendorCodeOverride` is a plain string with no DB-level FK to
-     `VendorMaster.vendorCode` — nothing enforces the two stay consistent.
+     multi-code vendors that need disambiguation by raw vendor name / description / invoice-number
+     regex (currently just "Focus Point", which spans 4 vendor codes) before falling through to
+     fuzzy matching. `matchVendor()` also rejects a match outright (falls through to
+     `vendor_unmatched`) if the top two Fuse.js candidates are within 0.01 of each other but point
+     to different vendor codes — a near-tie is a coin-flip, not a match (confirmed real risk: a
+     truncated raw name like `"RELIANT"` scores identically against two different real vendors
+     that map to different GL codes; silently picking one would miscode the row).
+   - **GL code matching** (`glMapper.ts`, `assignGLCode()`) — see `ACCOUNT_CODE_REFERENCE.md` for
+     the full priority order and worked examples; short version here. `PAYMENT`-category rows skip
+     GL matching entirely (`glCode: null`, `glMatchMethod: 'payment_skip'`): a payment settles an
+     invoice that was already GL-coded when it was first recorded, so stamping the vendor's usual
+     purchases code on the payment row too would double-count the expense — its real
+     double-entry counter-account is Bank, which this pipeline doesn't track per-row. For every
+     other category, priority order: (1) vendor + `documentCategoryOverride` combined match — e.g.
+     Focus Point HQ Trade (`FV100001`/`4000/F01`) returns get `6020/000` "Purchases Returned - HQ"
+     instead of its normal `6010/000`; this is real, admin-editable `ChartOfAccount` data (Vendor
+     Override + Doc Category on the GL Codes screen), not a hardcoded special case; (1B) vendor +
+     `outletOverride` combined match — for a vendor whose correct code depends on *which physical
+     outlet/meter* billed it, not on document type (e.g. TNB electricity: outlet F5080 has one
+     meter with a dedicated code, outlet F5063 has two meters that read identically on the bill and
+     deliberately have no rule, so those rows fall through to review instead of guessing);
+     `outletCode` is parsed once from the upload filename (`routes/upload.ts`), stamped on
+     `Job`/`Transaction`, and passed into `assignGLCode()` by `runner.ts` — it's not read per row
+     from the statement itself; (2) case-insensitive substring keyword match against
+     `documentDescription`, first matching rule in array/sortOrder order wins — checked **before**
+     vendor override on purpose, confirmed against real ledger postings that a vendor's
+     return/discount line must not be swallowed by that vendor's own default code (e.g.
+     Malaysian Hoya Lens's "GOODS RETURNED" notes post to `6021/000`, not Hoya's usual `6011/000`;
+     ILT Optics's "PROMPT PAYMENT DISCOUNT" posts to `6025/000`, not ILT's usual `6011/000`); (3)
+     else exact `vendorCodeOverride` match with no category/outlet condition on the client's
+     `ChartOfAccount` rows — the vendor's plain default when nothing more specific matched; (4)
+     else `glCode: null` and `glMatchMethod: 'fallback'` — not an error, it's the designed signal
+     for human review. GL code and "account code" are the same thing (the export report labels the
+     column "Account Code"). Note: `ChartOfAccount.vendorCodeOverride` is a plain string with no
+     DB-level FK to `VendorMaster.vendorCode` — nothing enforces the two stay consistent.
    - **Routing** (`router.ts`, `routeRow()`) — decides final `Transaction.status`: pre-tagged
      `low_confidence`/`row_count_mismatch` → `needs_review`; no `vendorCode` → `needs_review`
-     (`vendor_unmatched`); no `glCode` → `needs_review` (`gl_unmatched`); else → `approved`.
+     (`vendor_unmatched`); no `glCode` on a non-`PAYMENT` row → `needs_review` (`gl_unmatched`);
+     else → `approved`. A `PAYMENT` row with a matched vendor and no GL code is a valid
+     `approved` state, not an error.
 
 4. **Review** (`routes/review.ts`, frontend `pages/JobDetails.jsx`) — reviewers page through
    `needs_review` rows and PATCH corrections; any manual correction force-sets
    `glMatchMethod: 'manual'`. An "integrity guard" runs whenever the last `needs_review` row in a
-   job clears: it re-checks for any `reviewed` row that still has `glCode: null` and flips it back
-   to `needs_review`/`gl_unmatched` rather than letting a job silently complete without a GL code.
+   job clears: it re-checks for any *non-`PAYMENT`* `reviewed` row that still has `glCode: null`
+   and flips it back to `needs_review`/`gl_unmatched` rather than letting a job silently complete
+   without a GL code — `PAYMENT` rows are expected to have a null `glCode` and are exempt.
 
 5. **Export** (`routes/export.ts`) — read-only, streams approved/reviewed transactions to an Excel
    workbook (`exceljs`) with `glCode`/`glLabel` as "Account Code"/"Account Desc." columns.
@@ -121,19 +164,20 @@ This is the core flow and spans multiple files in `apps/gateway/src/pipeline/`:
 
 ### Multi-tenancy status (important context for any client-related work)
 
-`Client`, `VendorMaster`, and `ChartOfAccount` are already modeled as per-client
-(`packages/db/prisma/schema.prisma`), but the system doesn't actually support multiple clients
-end-to-end yet:
+`Client`, `VendorMaster`, and `ChartOfAccount` are modeled as per-client
+(`packages/db/prisma/schema.prisma`) and wired end-to-end: `POST /clients` creates a client, the
+vendor/GL CRUD + bulk-upload routes populate its data, and the frontend routes
+(`/clients/:clientId/...`) scope every request to the selected client via the URL.
 
-- No API/UI exists to create a `Client`, or to add/edit/bulk-upload `VendorMaster`/
-  `ChartOfAccount` rows — today that data only exists because `packages/db/src/seed.ts` hardcodes
-  it for MCT Vision.
-- `User` has no `clientId`, and login JWTs (`routes/auth.ts`) never include one, so
-  `upload.ts`/`jobs.ts` always fall back to the hardcoded `'mct-vision-client-id'` regardless of
-  who's logged in.
-- The frontend's sidebar client list is cosmetic only — selecting a client sets a `?client=`
-  query param that's never read by `Dashboard.jsx`'s data fetching.
+The one deliberate gap is *authorization*, not data modeling: nothing ties a `User` to a
+`Client` (no `clientId` on `User`, none in the JWT), so `authenticate()` only proves "this is a
+logged-in user," not "this user may access this client." Any authenticated user can reach any
+client's routes by changing the `clientId` in the URL. This is accepted as-is — don't treat it as
+a bug to silently fix. If a task explicitly asks for per-client user scoping, the shape of the fix
+is: add `clientId` to `User`, include it in the JWT at login, and check it against
+`params.clientId` in client-scoped routes (with an admin-role exception if cross-client admin
+access is still wanted).
 
-If asked to add multi-client support, treat these as the known gaps to close, and flag GL-rule
-upload validation (duplicate `vendorCodeOverride`s, overlapping/order-dependent keywords) as a
-correctness risk, not just a CRUD feature.
+Separately, flag GL-rule upload validation (duplicate `vendorCodeOverride`s, overlapping/
+order-dependent keywords) as a correctness risk worth attention in `chartOfAccounts.ts`'s
+bulk-upload route, independent of the authorization question above.

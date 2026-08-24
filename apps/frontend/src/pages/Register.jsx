@@ -5,7 +5,6 @@ import { register } from '../lib/api'
 export default function Register() {
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole]         = useState('reviewer')
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
   const navigate = useNavigate()
@@ -15,7 +14,9 @@ export default function Register() {
     setLoading(true)
     setError('')
     try {
-      await register(email, password, role)
+      // Public self-registration only ever creates a Reviewer account — Admin
+      // accounts (which can create clients) aren't grantable from this open form.
+      await register(email, password, 'reviewer')
       navigate('/login')
     } catch (err) {
       setError(err.message || 'Registration failed.')
@@ -37,8 +38,9 @@ export default function Register() {
         <div className="bg-surface-card border border-surface-border rounded-xl p-8">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm text-white/60 mb-1.5">Email</label>
+              <label htmlFor="register-email" className="block text-sm text-white/60 mb-1.5">Email</label>
               <input
+                id="register-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -49,8 +51,9 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="block text-sm text-white/60 mb-1.5">Password</label>
+              <label htmlFor="register-password" className="block text-sm text-white/60 mb-1.5">Password</label>
               <input
+                id="register-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -59,18 +62,6 @@ export default function Register() {
                 className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-accent transition-colors"
                 placeholder="••••••••"
               />
-            </div>
-
-            <div>
-              <label className="block text-sm text-white/60 mb-1.5">Role</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-accent transition-colors"
-              >
-                <option value="reviewer">Reviewer</option>
-                <option value="admin">Admin</option>
-              </select>
             </div>
 
             {error && <p className="text-red-400 text-sm">{error}</p>}

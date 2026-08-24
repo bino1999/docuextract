@@ -68,9 +68,10 @@ export default function SelectClient() {
 
         {isAdmin && (
           <div className="bg-surface-card border border-surface-border rounded-xl p-6">
-            <p className="text-sm text-white/60 mb-3">Create a new client</p>
+            <label htmlFor="new-client-name" className="block text-sm text-white/60 mb-3">Create a new client</label>
             <form onSubmit={handleCreate} className="flex gap-2">
               <input
+                id="new-client-name"
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}

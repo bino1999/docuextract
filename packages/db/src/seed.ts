@@ -23,8 +23,14 @@ async function seed() {
     { vendorCode: '4000/C01', vendorName: 'COLORPIA INTERNATIONAL (M) SDN BHD',  creditorType: 'TRADE' as const, aliases: ['Colorpia International (M) Sdn Bhd', 'Colorpia'] },
     { vendorCode: '4000/C02', vendorName: 'CARL ZEISS SDN BHD',                   creditorType: 'TRADE' as const, aliases: ['Carl Zeiss SDN BHD', 'Carl Zeiss Sdn Bhd', 'Carl Zeiss'] },
     { vendorCode: '4000/F01', vendorName: 'FOCUS POINT VISION CARE GROUP SDN BHD (CFR-EXT10024)', creditorType: 'TRADE' as const, aliases: ['Focus Point CFR', 'Focus Point EXT'] },
+    // ⚠ Collision risk: 4000/H01, 4000/H02 (below, moved to nonTradeVendors),
+    // and VTLO10010040 are all "HOYA LENS MANUFACTURING MALAYSIA SDN BHD",
+    // differing only by a trailing qualifier (- TRUVIEW / (INST) / none). Fuzzy
+    // matching only protects against near-exact ties (see vendorMatcher.ts) —
+    // this trio hasn't been pressure-tested against a real Truview/Inst
+    // statement. Test with an actual statement from each before trusting the
+    // match on these three; do not "fix" by guessing at alias changes.
     { vendorCode: '4000/H01', vendorName: 'HOYA LENS MANUFACTURING MALAYSIA SDN BHD - TRUVIEW', creditorType: 'TRADE' as const, aliases: ['Hoya Lens Manufacturing Malaysia Truview', 'Hoya Truview', 'HOYA TRUVIEW'] },
-    { vendorCode: '4000/H02', vendorName: 'HOYA LENS MANUFACTURING MALAYSIA SDN BHD (INST)',    creditorType: 'TRADE' as const, aliases: ['Hoya Lens Inst', 'HOYA INST', 'Hoya Instrument'] },
     { vendorCode: '4000/I01', vendorName: 'ILT OPTICS (M) SDN BHD',               creditorType: 'TRADE' as const, aliases: ['ILT OPTICS (M) SDN BHD', 'ILT Optics (M) Sdn Bhd', 'ILT Optics'] },
     { vendorCode: '4000/I02', vendorName: 'IGEL SDN BHD',                          creditorType: 'TRADE' as const, aliases: ['Igel Sdn Bhd', 'IGEL'] },
     { vendorCode: '4000/N02', vendorName: 'NOVARTIS CORPORATION (MALAYSIA) SDN BHD', creditorType: 'TRADE' as const, aliases: ['Novartis Corporation Malaysia', 'Novartis'] },
@@ -63,6 +69,10 @@ async function seed() {
   ];
 
   const nonTradeVendors = [
+    // 4000/H02 — moved here from tradeVendors: official creditor listing
+    // (VendorCode.pdf) marks this one OTHERS, not TRADE, despite the 4000/xxx
+    // code range otherwise being trade creditors — was previously mismatched.
+    { vendorCode: '4000/H02', vendorName: 'HOYA LENS MANUFACTURING MALAYSIA SDN BHD (INST)', creditorType: 'OTHERS' as const, aliases: ['Hoya Lens Inst', 'HOYA INST', 'Hoya Instrument'] },
     // 4001/Fxx — Focus Point group entities
     { vendorCode: '4001/F01', vendorName: 'FOCUS POINT - NON-TRADE',                                  creditorType: 'OTHERS' as const, aliases: ['Focus Point (Non-Trade)', 'Focus Point Non-Trade', 'FOCUS POINT - NON-TRADE'] },
     { vendorCode: '4001/F02', vendorName: 'FOCUS POINT - INITIAL',                                    creditorType: 'OTHERS' as const, aliases: ['Focus Point Initial', 'FP Initial'] },
@@ -168,17 +178,31 @@ async function seed() {
     // ── Focus Point HQ trade → 6010/000 PURCHASES - HQ ─────────────────────
     { glCode: '6010/000', glLabel: 'Purchases - HQ', keywords: [], vendorCodeOverride: 'FV100001' },
     { glCode: '6010/000', glLabel: 'Purchases - HQ', keywords: [], vendorCodeOverride: '4000/F01' },
+    // ── Focus Point HQ trade RETURNS → 6020/000 (distinct from its own
+    // 6010/000 purchases code above) — same vendor, different GL code for CN
+    // rows specifically. Previously a hand-coded special case in glMapper.ts;
+    // now expressible as real data via vendorCodeOverride + documentCategoryOverride.
+    { glCode: '6020/000', glLabel: 'Purchases Returned - HQ', keywords: [], vendorCodeOverride: 'FV100001', documentCategoryOverride: 'CN' as const },
+    { glCode: '6020/000', glLabel: 'Purchases Returned - HQ', keywords: [], vendorCodeOverride: '4000/F01', documentCategoryOverride: 'CN' as const },
     // ── Focus Point franchise / royalty ──────────────────────────────────────
     { glCode: '2090/000', glLabel: 'Franchise Fee', keywords: [], vendorCodeOverride: '4001/F06' },
     { glCode: '2090/000', glLabel: 'Franchise Fee', keywords: [], vendorCodeOverride: '4001/F04' },
     // ── Utilities ────────────────────────────────────────────────────────────
-    { glCode: '9C08/003', glLabel: 'Electricity', keywords: [], vendorCodeOverride: '4001/T01' },      // TNB
+    // TNB (4001/T01): outlet F5080 has one meter, billed straight to the generic
+    // Electricity code. Outlet F5063 has TWO meters (F42 and F43) that read
+    // identically on the bill ("TNB 10/25", no distinguishing text) — there is
+    // no signal in the extracted data to tell them apart, so deliberately no
+    // rule is added for F5063 here; those rows fall to fallback/needs_review
+    // for a human with the actual meter bill in hand, rather than guessing.
+    { glCode: '9C08/002', glLabel: 'Electricity', keywords: [], vendorCodeOverride: '4001/T01', outletOverride: 'F5080' }, // TNB — outlet F5080 only
     { glCode: '9C07/002', glLabel: 'Internet/Unifi/Streamyx', keywords: [], vendorCodeOverride: '4001/T02' }, // Telekom
     { glCode: '9C07/003', glLabel: 'Handphone - Maxis', keywords: [], vendorCodeOverride: '4001/M04' }, // Maxis Broadband
     { glCode: '9C07/003', glLabel: 'Handphone - Maxis', keywords: [], vendorCodeOverride: '4001/M02' }, // Maxis Mobile
     // ── Courier / transport ───────────────────────────────────────────────────
     { glCode: '9C09/000', glLabel: 'Transportation & Courier', keywords: [], vendorCodeOverride: '4001/G01' }, // GDEX
     { glCode: '9C09/000', glLabel: 'Transportation & Courier', keywords: [], vendorCodeOverride: '4000/N01' }, // Nationwide Express
+    // ── Merchant / EZY Payment charges ─────────────────────────────────────────
+    { glCode: '9D06/004', glLabel: 'Ezy Payment Merchant Charges', keywords: ['EZY PAYMENT', 'EZY PMT', 'MERCHANT CHARGE'] },
     // ── Professional fees — vendor overrides (more precise than keywords) ─────
     { glCode: '9D11/000', glLabel: 'Accounting Fee', keywords: [], vendorCodeOverride: '4001/R01' },    // Reliant Management
     { glCode: '9D14/000', glLabel: 'Tax Agent Fee',  keywords: [], vendorCodeOverride: '4001/R02' },    // Reliant Tax
@@ -198,7 +222,8 @@ async function seed() {
     { glCode: '9C01/000', glLabel: 'Rental of Premise',       keywords: ['RENTAL', 'REBILL FOR RENTAL', 'LOTUSS SG PETANI MUTIARA:REBILL FOR RENTAL'] },
     { glCode: '9C15/000', glLabel: 'Tenant Sales Commission', keywords: ['SALES COMM', 'REBILL FOR SALES COMM', 'CN FOR SALES COMM'] },
     { glCode: '9C04/000', glLabel: 'Bonuslink Expenses',      keywords: ['BONUSLINK'] },
-    { glCode: '3002/004', glLabel: 'Cash Voucher',            keywords: ['G-FLEX', 'PMCARE', 'AIA', 'MICARE', 'MEDKAD', 'MBPP', 'HEALTHMETRICS', 'BACKEND CORP CUST', 'MEDNEFITS', 'CN FOR'] },
+    { glCode: '3002/004', glLabel: 'Cash Voucher',            keywords: ['G-FLEX', 'PMCARE', 'AIA', 'MICARE', 'MEDKAD', 'MBPP', 'HEALTHMETRICS', 'BACKEND CORP CUST', 'MEDNEFITS', 'CN FOR', 'CONTINENTAL AUTO', 'LUMILEDS', 'RED ALERT'] },
+    { glCode: '9C09/000', glLabel: 'Transportation & Courier', keywords: ['COURIER'] },
     { glCode: '9D02/000', glLabel: 'Printing & Stationery',   keywords: ['FAX ORDER', 'A4 STD', 'STANDEE', 'RECYCLE PAPER BAG', 'PAPER BAG'] },
     { glCode: '9D12/000', glLabel: 'Secretarial Fee',         keywords: ['SECRETARIAL FEE', 'SEC FEE'] },
     { glCode: '9D11/000', glLabel: 'Accounting Fee',          keywords: ['ACCOUNTING FEE', 'ACC FEE'] },
@@ -212,18 +237,30 @@ async function seed() {
     { glCode: '9D04/000', glLabel: 'Insurance & Road Tax',    keywords: ['INSURANCE', 'ROAD TAX', 'BUSINESS SAFEGUARD'] },
   ];
 
+  // Re-seeding by array position (`gl-${i}`) breaks when a rule is inserted
+  // mid-array, since every rule after it shifts to a new index and upsert-by-id
+  // then tries to overwrite an unrelated row, colliding with the unique
+  // constraint. This script is the sole source of truth for this seeded demo
+  // client's Chart of Accounts (see CLAUDE.md), so delete every existing rule
+  // for it — regardless of id shape — and recreate the full set fresh; other,
+  // real clients created via POST /clients are untouched since this only ever
+  // targets `client.id` (the fixed 'mct-vision-client-id').
+  await prisma.chartOfAccount.deleteMany({ where: { clientId: client.id } });
   for (let i = 0; i < glAccounts.length; i++) {
-    const gl = glAccounts[i];
-    await prisma.chartOfAccount.upsert({
-      where: { id: `${client.id}-gl-${i}` },
-      update: { glCode: gl.glCode, glLabel: gl.glLabel, keywords: gl.keywords, vendorCodeOverride: gl.vendorCodeOverride ?? null, sortOrder: i },
-      create: {
+    const gl = glAccounts[i] as (typeof glAccounts)[number] & {
+      documentCategoryOverride?: 'SOA' | 'INVOICE' | 'CN' | 'PAYMENT';
+      outletOverride?: string;
+    };
+    await prisma.chartOfAccount.create({
+      data: {
         id: `${client.id}-gl-${i}`,
         clientId: client.id,
         glCode: gl.glCode,
         glLabel: gl.glLabel,
         keywords: gl.keywords,
         vendorCodeOverride: gl.vendorCodeOverride ?? null,
+        documentCategoryOverride: gl.documentCategoryOverride ?? null,
+        outletOverride: gl.outletOverride ?? null,
         sortOrder: i,
       },
     });

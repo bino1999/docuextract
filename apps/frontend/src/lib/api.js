@@ -1,5 +1,20 @@
 const BASE = import.meta.env.VITE_API_URL || '/api'
 
+// The backend sometimes returns a JSON error body ({ error }/{ message }) and
+// sometimes plain text/HTML. Never surface the raw response to the user —
+// parse what we can, fall back to a generic message otherwise.
+async function parseErrorMessage(res) {
+  const text = await res.text()
+  try {
+    const body = JSON.parse(text)
+    if (typeof body?.error === 'string') return body.error
+    if (typeof body?.message === 'string') return body.message
+  } catch {
+    // not JSON — fall through
+  }
+  return text && text.length < 200 ? text : `Request failed (${res.status})`
+}
+
 function headers() {
   const token = localStorage.getItem('token')
   return {
@@ -20,7 +35,7 @@ async function request(path, options = {}) {
     window.location.href = '/login'
     throw new Error('Unauthorized')
   }
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await parseErrorMessage(res))
   return res.json()
 }
 
@@ -59,7 +74,7 @@ function uploadFile(path, file) {
       window.location.href = '/login'
       throw new Error('Unauthorized')
     }
-    if (!r.ok) return r.text().then((t) => { throw new Error(t) })
+    if (!r.ok) return parseErrorMessage(r).then((msg) => { throw new Error(msg) })
     return r.json()
   })
 }

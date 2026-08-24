@@ -10,12 +10,13 @@ import {
 } from '../lib/api'
 import StatusBadge from '../components/StatusBadge'
 import MappingPickerModal from '../components/MappingPickerModal'
+import ConfirmModal from '../components/ConfirmModal'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
 
 const REVIEW_REASON_META = {
   vendor_unmatched:   { label: 'Vendor Unmatched',   color: 'text-amber-400',  bg: 'bg-amber-500/15 border-amber-500/30',  dot: 'bg-amber-400' },
-  gl_unmatched:       { label: 'GL Unmatched',       color: 'text-orange-400', bg: 'bg-orange-500/15 border-orange-500/30', dot: 'bg-orange-400' },
+  gl_unmatched:       { label: 'Account Code Unmatched', color: 'text-orange-400', bg: 'bg-orange-500/15 border-orange-500/30', dot: 'bg-orange-400' },
   low_confidence:     { label: 'Low Confidence',     color: 'text-red-400',    bg: 'bg-red-500/15 border-red-500/30',       dot: 'bg-red-400' },
   row_count_mismatch: { label: 'Row Mismatch',        color: 'text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30', dot: 'bg-purple-400' },
 }
@@ -220,7 +221,7 @@ function DocumentPanel({ jobId, pageNumber, onPageChange, onDeleteBroken }) {
   )
 }
 
-function AddRecordModal({ defaultPageNumber, vendorOptions, glOptions, onClose, onCreated }) {
+function AddRecordModal({ defaultPageNumber, vendorOptions, vendorOptionsLoading, glOptions, glOptionsLoading, onClose, onCreated }) {
   const [form, setForm] = useState({
     outletCode: '',
     date: '',
@@ -406,6 +407,7 @@ function AddRecordModal({ defaultPageNumber, vendorOptions, glOptions, onClose, 
       {activePicker && (
         <MappingPickerModal
           title={activePicker === 'vendor' ? 'Select Vendor Code' : 'Select Account Code'}
+          isLoading={activePicker === 'vendor' ? vendorOptionsLoading : glOptionsLoading}
           items={
             activePicker === 'vendor'
               ? vendorOptions.map((v) => ({ id: v.id, code: v.vendorCode, label: v.vendorName }))
@@ -440,6 +442,7 @@ export default function JobDetails() {
   const [editingIds, setEditingIds] = useState(new Set())
   const [deletingIds, setDeletingIds] = useState(new Set())
   const [showAddModal, setShowAddModal] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null) // { title, message, run } | null
 
   const { data: job, isLoading: jobLoading } = useQuery({
     queryKey: ['job', jobId],
@@ -467,12 +470,12 @@ export default function JobDetails() {
 
   // This client's vendor/GL master lists, used for the "Map Vendor"/"Map Account" pickers
   // and to auto-fill the paired label when a reviewer types a known code by hand.
-  const { data: vendorOptions = [] } = useQuery({
+  const { data: vendorOptions = [], isLoading: vendorOptionsLoading } = useQuery({
     queryKey: ['vendors', clientId],
     queryFn:  () => getVendors(clientId),
   })
 
-  const { data: glOptions = [] } = useQuery({
+  const { data: glOptions = [], isLoading: glOptionsLoading } = useQuery({
     queryKey: ['glCodes', clientId],
     queryFn:  () => getGLCodes(clientId),
   })
@@ -574,18 +577,23 @@ export default function JobDetails() {
     }
   }
 
-  async function handleDeleteRow(row) {
-    if (!window.confirm('Delete this record? This cannot be undone.')) return
-    setDeletingIds((prev) => new Set(prev).add(row.id))
-    try {
-      await deleteRow(jobId, row.id)
-      toast.success('Row deleted')
-      await invalidateAfterApprove()
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete row')
-    } finally {
-      setDeletingIds((prev) => { const n = new Set(prev); n.delete(row.id); return n })
-    }
+  function handleDeleteRow(row) {
+    setConfirmAction({
+      title: 'Delete this record?',
+      message: 'This cannot be undone.',
+      run: async () => {
+        setDeletingIds((prev) => new Set(prev).add(row.id))
+        try {
+          await deleteRow(jobId, row.id)
+          toast.success('Row deleted')
+          await invalidateAfterApprove()
+        } catch (err) {
+          toast.error(err.message || 'Failed to delete row')
+        } finally {
+          setDeletingIds((prev) => { const n = new Set(prev); n.delete(row.id); return n })
+        }
+      },
+    })
   }
 
   async function handleAddRecord(data) {
@@ -599,15 +607,20 @@ export default function JobDetails() {
     }
   }
 
-  async function handleDeleteJob() {
-    if (!window.confirm('Delete this file and all its extracted records? This cannot be undone.')) return
-    try {
-      await deleteJob(jobId)
-      toast.success('Job deleted')
-      navigate(`/clients/${clientId}/dashboard`)
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete job')
-    }
+  function handleDeleteJob() {
+    setConfirmAction({
+      title: 'Delete this file?',
+      message: 'This will remove the file and all its extracted records. This cannot be undone.',
+      run: async () => {
+        try {
+          await deleteJob(jobId)
+          toast.success('Job deleted')
+          navigate(`/clients/${clientId}/dashboard`)
+        } catch (err) {
+          toast.error(err.message || 'Failed to delete job')
+        }
+      },
+    })
   }
 
   const needsReviewRows = allRows.filter((r) => r.status === 'needs_review')
@@ -673,7 +686,7 @@ export default function JobDetails() {
       <div className="flex items-center justify-between gap-3 flex-shrink-0 flex-wrap">
         <div className="flex items-center gap-3 min-w-0 flex-wrap">
           <button
-            onClick={() => navigate('/dashboard')}
+            onClick={() => navigate(`/clients/${clientId}/dashboard`)}
             className="text-xs text-white/30 hover:text-white/60 transition-colors flex items-center gap-1 flex-shrink-0"
           >
             ← Dashboard
@@ -816,7 +829,7 @@ export default function JobDetails() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search description, vendor, GL code…"
+              placeholder="Search description, vendor, account code…"
               className="w-full bg-surface-card border border-surface-border rounded-lg pl-8 pr-3 py-2 text-xs text-white placeholder-white/20 focus:outline-none focus:border-accent/50 transition-colors"
             />
           </div>
@@ -1004,7 +1017,7 @@ export default function JobDetails() {
                     <td className="px-4 py-3 text-white/40 max-w-[160px]">
                       {cell('glLabel',
                         <p className="truncate text-[11px]" title={row.glLabel}>{row.glLabel ?? '—'}</p>,
-                        { placeholder: 'GL description', highlight: glFlag })}
+                        { placeholder: 'Account description', highlight: glFlag })}
                     </td>
 
                     {/* Debit */}
@@ -1147,7 +1160,9 @@ export default function JobDetails() {
         <AddRecordModal
           defaultPageNumber={pageNumber}
           vendorOptions={vendorOptions}
+          vendorOptionsLoading={vendorOptionsLoading}
           glOptions={glOptions}
+          glOptionsLoading={glOptionsLoading}
           onClose={() => setShowAddModal(false)}
           onCreated={handleAddRecord}
         />
@@ -1156,6 +1171,7 @@ export default function JobDetails() {
       {mappingPicker && (
         <MappingPickerModal
           title={mappingPicker.type === 'vendor' ? 'Select Vendor Code' : 'Select Account Code'}
+          isLoading={mappingPicker.type === 'vendor' ? vendorOptionsLoading : glOptionsLoading}
           items={
             mappingPicker.type === 'vendor'
               ? vendorOptions.map((v) => ({ id: v.id, code: v.vendorCode, label: v.vendorName }))
@@ -1170,6 +1186,15 @@ export default function JobDetails() {
             )
           }}
           onClose={() => setMappingPicker(null)}
+        />
+      )}
+
+      {confirmAction && (
+        <ConfirmModal
+          title={confirmAction.title}
+          message={confirmAction.message}
+          onConfirm={() => { const { run } = confirmAction; setConfirmAction(null); run() }}
+          onCancel={() => setConfirmAction(null)}
         />
       )}
     </div>

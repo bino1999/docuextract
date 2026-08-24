@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -10,8 +10,11 @@ import {
   reorderGLCodes,
   bulkUploadGLCodes,
 } from '../lib/api'
+import ConfirmModal from '../components/ConfirmModal'
 
-const emptyForm = { glCode: '', glLabel: '', keywords: '', vendorCodeOverride: '', outletOverride: '' }
+const DOCUMENT_CATEGORIES = ['SOA', 'INVOICE', 'CN', 'PAYMENT']
+
+const emptyForm = { glCode: '', glLabel: '', keywords: '', vendorCodeOverride: '', documentCategoryOverride: '', outletOverride: '' }
 
 function toFormData(rule) {
   return {
@@ -19,6 +22,7 @@ function toFormData(rule) {
     glLabel: rule.glLabel,
     keywords: (rule.keywords ?? []).join(', '),
     vendorCodeOverride: rule.vendorCodeOverride ?? '',
+    documentCategoryOverride: rule.documentCategoryOverride ?? '',
     outletOverride: rule.outletOverride ?? '',
   }
 }
@@ -28,9 +32,36 @@ function toPayload(form) {
     glCode: form.glCode.trim(),
     glLabel: form.glLabel.trim(),
     keywords: form.keywords ? form.keywords.split(',').map((k) => k.trim()).filter(Boolean) : [],
-    vendorCodeOverride: form.vendorCodeOverride.trim() || undefined,
-    outletOverride: form.outletOverride.trim() || undefined,
+    // `null`, not `undefined` — JSON.stringify drops undefined keys entirely, so a
+    // cleared override would never reach the backend and the old value would
+    // silently survive a partial update. null is an explicit "clear this field".
+    vendorCodeOverride: form.vendorCodeOverride.trim() || null,
+    documentCategoryOverride: form.documentCategoryOverride || null,
+    outletOverride: form.outletOverride.trim() || null,
   }
+}
+
+// Doc Category / Outlet overrides only take effect paired with a Vendor Code
+// Override (see the priority-order copy in the page header) — without one they
+// can never match anything, so block saving a rule shaped that way.
+function validationError(form) {
+  if (!form.vendorCodeOverride.trim() && (form.documentCategoryOverride || form.outletOverride.trim())) {
+    return 'Doc Category and Outlet overrides only apply together with a Vendor Code Override — add one, or clear Doc Category/Outlet.'
+  }
+  return null
+}
+
+// Two rules with the same vendor + doc-category + outlet combination are
+// ambiguous — only one could ever actually apply, so flag it before saving.
+function findDuplicate(form, rules, excludeId) {
+  const vendor = form.vendorCodeOverride.trim()
+  if (!vendor) return null
+  return rules.find((r) =>
+    r.id !== excludeId &&
+    (r.vendorCodeOverride ?? '') === vendor &&
+    (r.documentCategoryOverride ?? '') === (form.documentCategoryOverride ?? '') &&
+    (r.outletOverride ?? '') === form.outletOverride.trim()
+  )
 }
 
 export default function GLCodes() {
@@ -47,11 +78,24 @@ export default function GLCodes() {
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState(null)
   const [reordering, setReordering] = useState(false)
+  const [confirmDeleteRule, setConfirmDeleteRule] = useState(null)
+  const [search, setSearch] = useState('')
 
   const { data: rules = [], isLoading } = useQuery({
     queryKey: ['glCodes', clientId],
     queryFn: () => getGLCodes(clientId),
   })
+
+  const filteredRules = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return rules
+    return rules.filter((r) =>
+      r.glCode.toLowerCase().includes(term) ||
+      r.glLabel.toLowerCase().includes(term) ||
+      (r.keywords ?? []).some((k) => k.toLowerCase().includes(term)) ||
+      (r.vendorCodeOverride ?? '').toLowerCase().includes(term)
+    )
+  }, [rules, search])
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['glCodes', clientId] })
@@ -59,47 +103,60 @@ export default function GLCodes() {
 
   async function handleAdd(e) {
     e.preventDefault()
+    const vErr = validationError(addForm)
+    if (vErr) { toast.error(vErr); return }
+    const dup = findDuplicate(addForm, rules, null)
+    if (dup) { toast.error(`Rule "${dup.glCode} — ${dup.glLabel}" already covers this exact vendor/category/outlet combination`); return }
     setSaving(true)
     try {
       await createGLCode(clientId, toPayload(addForm))
-      toast.success('GL rule added')
+      toast.success('Account code rule added')
       setAddForm(emptyForm)
       setShowAddForm(false)
       await refresh()
     } catch (err) {
-      toast.error(err.message || 'Failed to add GL rule')
+      toast.error(err.message || 'Failed to add account code rule')
     } finally {
       setSaving(false)
     }
   }
 
   function startEdit(rule) {
+    if (editingId && editingId !== rule.id) {
+      toast.error('Finish or cancel the row you\'re already editing first')
+      return
+    }
     setEditingId(rule.id)
     setEditForm(toFormData(rule))
   }
 
   async function handleSaveEdit(glId) {
+    const vErr = validationError(editForm)
+    if (vErr) { toast.error(vErr); return }
+    const dup = findDuplicate(editForm, rules, glId)
+    if (dup) { toast.error(`Rule "${dup.glCode} — ${dup.glLabel}" already covers this exact vendor/category/outlet combination`); return }
     setSaving(true)
     try {
       await updateGLCode(clientId, glId, toPayload(editForm))
-      toast.success('GL rule updated')
+      toast.success('Account code rule updated')
       setEditingId(null)
       await refresh()
     } catch (err) {
-      toast.error(err.message || 'Failed to update GL rule')
+      toast.error(err.message || 'Failed to update account code rule')
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleDelete(rule) {
-    if (!window.confirm(`Delete GL rule "${rule.glCode} — ${rule.glLabel}"? This cannot be undone.`)) return
+  async function handleDelete() {
+    const rule = confirmDeleteRule
+    setConfirmDeleteRule(null)
     try {
       await deleteGLCode(clientId, rule.id)
-      toast.success('GL rule deleted')
+      toast.success('Account code rule deleted')
       await refresh()
     } catch (err) {
-      toast.error(err.message || 'Failed to delete GL rule')
+      toast.error(err.message || 'Failed to delete account code rule')
     }
   }
 
@@ -129,7 +186,7 @@ export default function GLCodes() {
     try {
       const result = await bulkUploadGLCodes(clientId, file)
       setUploadResult(result)
-      toast.success(`Imported ${result.insertedCount}/${result.totalRows} GL rules`)
+      toast.success(`Imported ${result.insertedCount}/${result.totalRows} account code rules`)
       await refresh()
     } catch (err) {
       toast.error(err.message || 'Bulk upload failed')
@@ -143,10 +200,16 @@ export default function GLCodes() {
     <div className="w-full space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-medium text-white">GL Codes</h1>
-          <p className="text-white/40 text-sm mt-1">
-            Chart-of-account rules, matched top to bottom. Vendor overrides always win regardless
-            of position — order only matters among keyword rules.
+          <h1 className="text-2xl font-medium text-white">Account Codes</h1>
+          <p className="text-white/40 text-sm mt-1">Chart-of-account rules, checked most-specific first:</p>
+          <ol className="text-white/40 text-xs mt-2 space-y-1 list-decimal list-inside max-w-2xl">
+            <li><span className="text-white/60">Vendor Override + Doc Category</span> — applies only to that vendor's SOA/INVOICE/CN/PAYMENT rows</li>
+            <li><span className="text-white/60">Vendor Override + Outlet</span> — applies only to that vendor's rows from one outlet (e.g. F5063 vs F5080); use this when the same vendor needs a different code per location, such as a utility billed per-meter</li>
+            <li><span className="text-white/60">Keywords</span> — scans the transaction description; first matching rule top-to-bottom wins, and beats a plain Vendor Override</li>
+            <li><span className="text-white/60">Vendor Override alone</span> — that vendor's fallback, used only when nothing more specific matched</li>
+          </ol>
+          <p className="text-white/30 text-xs mt-2">
+            Row order (▲▼) only affects Keyword rules — reordering a Vendor Override rule has no effect on matching.
           </p>
         </div>
         {isAdmin && (
@@ -169,7 +232,7 @@ export default function GLCodes() {
               onClick={() => setShowAddForm((v) => !v)}
               className="bg-accent hover:bg-accent/90 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
             >
-              + Add GL Rule
+              + Add Account Code Rule
             </button>
           </div>
         )}
@@ -195,29 +258,48 @@ export default function GLCodes() {
               ))}
             </div>
           )}
+          <button
+            onClick={() => setUploadResult(null)}
+            className="text-xs text-white/40 hover:text-white transition-colors"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
       {isAdmin && showAddForm && (
-        <form onSubmit={handleAdd} className="bg-surface-card border border-surface-border rounded-lg p-4 grid grid-cols-5 gap-3 items-end">
+        <form onSubmit={handleAdd} className="bg-surface-card border border-surface-border rounded-lg p-4 grid grid-cols-6 gap-3 items-end">
           <div>
-            <label className="block text-xs text-white/40 mb-1">GL Code</label>
-            <input required value={addForm.glCode} onChange={(e) => setAddForm({ ...addForm, glCode: e.target.value })}
+            <label htmlFor="gl-code" className="block text-xs text-white/40 mb-1">Account Code</label>
+            <input id="gl-code" required value={addForm.glCode} onChange={(e) => setAddForm({ ...addForm, glCode: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">GL Label</label>
-            <input required value={addForm.glLabel} onChange={(e) => setAddForm({ ...addForm, glLabel: e.target.value })}
+            <label htmlFor="gl-label" className="block text-xs text-white/40 mb-1">Account Description</label>
+            <input id="gl-label" required value={addForm.glLabel} onChange={(e) => setAddForm({ ...addForm, glLabel: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">Keywords (comma-separated)</label>
-            <input value={addForm.keywords} onChange={(e) => setAddForm({ ...addForm, keywords: e.target.value })}
+            <label htmlFor="gl-keywords" className="block text-xs text-white/40 mb-1">Keywords (comma-separated)</label>
+            <input id="gl-keywords" value={addForm.keywords} onChange={(e) => setAddForm({ ...addForm, keywords: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">Vendor Code Override</label>
-            <input value={addForm.vendorCodeOverride} onChange={(e) => setAddForm({ ...addForm, vendorCodeOverride: e.target.value })}
+            <label htmlFor="gl-vendor-override" className="block text-xs text-white/40 mb-1">Vendor Code Override</label>
+            <input id="gl-vendor-override" value={addForm.vendorCodeOverride} onChange={(e) => setAddForm({ ...addForm, vendorCodeOverride: e.target.value })}
+              className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
+          </div>
+          <div>
+            <label htmlFor="gl-doc-category" className="block text-xs text-white/40 mb-1">Doc Category (needs Vendor Override)</label>
+            <select id="gl-doc-category" value={addForm.documentCategoryOverride} onChange={(e) => setAddForm({ ...addForm, documentCategoryOverride: e.target.value })}
+              className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+              <option value="">Any (vendor default)</option>
+              {DOCUMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="gl-outlet" className="block text-xs text-white/40 mb-1">Outlet (needs Vendor Override)</label>
+            <input id="gl-outlet" placeholder="e.g. F5063" value={addForm.outletOverride} onChange={(e) => setAddForm({ ...addForm, outletOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div className="flex gap-2">
@@ -231,6 +313,21 @@ export default function GLCodes() {
         </form>
       )}
 
+      {!isLoading && rules.length > 0 && (
+        <div className="relative max-w-xs">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search code, label, keyword, or vendor…"
+            className="w-full bg-surface-card border border-surface-border rounded-lg pl-8 pr-3 py-2 text-xs text-white placeholder-white/20 focus:outline-none focus:border-accent/50 transition-colors"
+          />
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
           <div className="loader" />
@@ -242,19 +339,30 @@ export default function GLCodes() {
               <thead>
                 <tr className="border-b border-surface-border bg-surface-raised/40">
                   {isAdmin && <th className="text-left text-white/40 font-normal px-4 py-4 w-16">Order</th>}
-                  <th className="text-left text-white/40 font-normal px-6 py-4">GL Code</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">Account Code</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Label</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Keywords</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Override</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">Doc Category</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">Outlet</th>
                   {isAdmin && <th className="text-right text-white/40 font-normal px-6 py-4">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {rules.map((rule, index) => (
+                {filteredRules.map((rule) => {
+                  // Reordering only matters for Keyword rules — always compute the
+                  // move against the real (unfiltered) list so ▲▼ stay correct
+                  // even while a search term is narrowing what's shown.
+                  const index = rules.findIndex((r) => r.id === rule.id)
+                  const orderMatters = (rule.keywords ?? []).length > 0
+                  return (
                   <tr key={rule.id} className="hover:bg-surface-raised/20 transition-colors">
                     {isAdmin && (
                       <td className="px-4 py-3">
-                        <div className="flex flex-col gap-0.5">
+                        <div
+                          className={`flex flex-col gap-0.5 ${!orderMatters ? 'opacity-30' : ''}`}
+                          title={orderMatters ? undefined : 'Reordering has no effect — this rule has no keywords'}
+                        >
                           <button disabled={reordering || index === 0} onClick={() => handleMove(index, -1)}
                             className="text-white/40 hover:text-white disabled:opacity-20 text-xs">▲</button>
                           <button disabled={reordering || index === rules.length - 1} onClick={() => handleMove(index, 1)}
@@ -265,19 +373,30 @@ export default function GLCodes() {
                     {editingId === rule.id ? (
                       <>
                         <td className="px-6 py-3">
-                          <input value={editForm.glCode} onChange={(e) => setEditForm({ ...editForm, glCode: e.target.value })}
+                          <input aria-label="Account code" value={editForm.glCode} onChange={(e) => setEditForm({ ...editForm, glCode: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
-                          <input value={editForm.glLabel} onChange={(e) => setEditForm({ ...editForm, glLabel: e.target.value })}
+                          <input aria-label="Account description" value={editForm.glLabel} onChange={(e) => setEditForm({ ...editForm, glLabel: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
-                          <input value={editForm.keywords} onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
+                          <input aria-label="Keywords" value={editForm.keywords} onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
-                          <input value={editForm.vendorCodeOverride} onChange={(e) => setEditForm({ ...editForm, vendorCodeOverride: e.target.value })}
+                          <input aria-label="Vendor code override" value={editForm.vendorCodeOverride} onChange={(e) => setEditForm({ ...editForm, vendorCodeOverride: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                        </td>
+                        <td className="px-6 py-3">
+                          <select aria-label="Doc category override" value={editForm.documentCategoryOverride} onChange={(e) => setEditForm({ ...editForm, documentCategoryOverride: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent">
+                            <option value="">Any</option>
+                            {DOCUMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </td>
+                        <td className="px-6 py-3">
+                          <input aria-label="Outlet override" value={editForm.outletOverride} onChange={(e) => setEditForm({ ...editForm, outletOverride: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3 text-right space-x-3">
@@ -291,23 +410,38 @@ export default function GLCodes() {
                         <td className="px-6 py-4 text-white/70">{rule.glLabel}</td>
                         <td className="px-6 py-4 text-xs text-white/40 truncate max-w-xs">{(rule.keywords ?? []).join(', ') || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.vendorCodeOverride || '—'}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.documentCategoryOverride || '—'}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.outletOverride || '—'}</td>
                         {isAdmin && (
                           <td className="px-6 py-4 text-right space-x-3">
                             <button onClick={() => startEdit(rule)} className="text-xs text-white/50 hover:text-white font-medium">Edit</button>
-                            <button onClick={() => handleDelete(rule)} className="text-xs text-red-400 hover:text-red-300 font-medium">Delete</button>
+                            <button onClick={() => setConfirmDeleteRule(rule)} className="text-xs text-red-400 hover:text-red-300 font-medium">Delete</button>
                           </td>
                         )}
                       </>
                     )}
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             {rules.length === 0 && (
-              <p className="text-center text-white/30 text-sm py-12">No GL rules yet</p>
+              <p className="text-center text-white/30 text-sm py-12">No account code rules yet</p>
+            )}
+            {rules.length > 0 && filteredRules.length === 0 && (
+              <p className="text-center text-white/30 text-sm py-12">No rules match "{search}"</p>
             )}
           </div>
         </div>
+      )}
+
+      {confirmDeleteRule && (
+        <ConfirmModal
+          title="Delete this account code rule?"
+          message={`Delete rule "${confirmDeleteRule.glCode} — ${confirmDeleteRule.glLabel}"? This cannot be undone.`}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDeleteRule(null)}
+        />
       )}
     </div>
   )

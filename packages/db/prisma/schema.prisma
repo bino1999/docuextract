@@ -112,18 +112,27 @@ model VendorMaster {
 }
 
 model ChartOfAccount {
-  id                 String  @id @default(uuid())
-  clientId           String
-  glCode             String
-  glLabel            String
-  keywords           String[]
-  vendorCodeOverride String?
-  outletOverride     String?
-  sortOrder          Int     @default(0)
+  id                       String            @id @default(uuid())
+  clientId                 String
+  glCode                   String
+  glLabel                  String
+  keywords                 String[]
+  vendorCodeOverride       String?
+  // Narrows a vendorCodeOverride rule to only apply for a specific document
+  // category, e.g. vendor FV100001 + CN -> a different GL code than that same
+  // vendor's default. Null means "this vendor's default, regardless of
+  // category" (the original, still-supported shape of a vendor override rule).
+  documentCategoryOverride DocumentCategory?
+  outletOverride           String?
+  sortOrder                Int               @default(0)
 
   client Client @relation(fields: [clientId], references: [id])
 
-  @@unique([clientId, vendorCodeOverride])
+  // NOTE: Postgres treats NULL as distinct from NULL in unique constraints, so
+  // this does NOT by itself stop two "vendor default" (documentCategoryOverride:
+  // null) rows for the same vendor — that specific case is enforced at the
+  // application layer in routes/chartOfAccounts.ts.
+  @@unique([clientId, vendorCodeOverride, documentCategoryOverride])
   @@index([clientId, sortOrder])
   @@map("chart_of_accounts")
 }

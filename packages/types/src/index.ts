@@ -120,6 +120,7 @@ export interface ChartOfAccount {
   glLabel: string;
   keywords: string[];
   vendorCodeOverride?: string | null;
+  documentCategoryOverride?: DocumentCategory | null;
   outletOverride?: string | null;
   sortOrder: number;
 }

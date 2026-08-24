@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -9,6 +9,7 @@ import {
   deleteVendor,
   bulkUploadVendors,
 } from '../lib/api'
+import ConfirmModal from '../components/ConfirmModal'
 
 const emptyForm = { vendorCode: '', vendorName: '', creditorType: 'TRADE', aliases: '' }
 
@@ -45,11 +46,23 @@ export default function Vendors() {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState(null)
+  const [confirmDeleteVendor, setConfirmDeleteVendor] = useState(null)
+  const [search, setSearch] = useState('')
 
   const { data: vendors = [], isLoading } = useQuery({
     queryKey: ['vendors', clientId],
     queryFn: () => getVendors(clientId),
   })
+
+  const filteredVendors = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return vendors
+    return vendors.filter((v) =>
+      v.vendorCode.toLowerCase().includes(term) ||
+      v.vendorName.toLowerCase().includes(term) ||
+      (v.aliases ?? []).some((a) => a.toLowerCase().includes(term))
+    )
+  }, [vendors, search])
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['vendors', clientId] })
@@ -72,6 +85,10 @@ export default function Vendors() {
   }
 
   function startEdit(vendor) {
+    if (editingId && editingId !== vendor.id) {
+      toast.error('Finish or cancel the row you\'re already editing first')
+      return
+    }
     setEditingId(vendor.id)
     setEditForm(toFormData(vendor))
   }
@@ -90,8 +107,9 @@ export default function Vendors() {
     }
   }
 
-  async function handleDelete(vendor) {
-    if (!window.confirm(`Delete vendor "${vendor.vendorName}"? This cannot be undone.`)) return
+  async function handleDelete() {
+    const vendor = confirmDeleteVendor
+    setConfirmDeleteVendor(null)
     try {
       await deleteVendor(clientId, vendor.id)
       toast.success('Vendor deleted')
@@ -165,32 +183,45 @@ export default function Vendors() {
               ))}
             </div>
           )}
+          {uploadResult.warnings?.length > 0 && (
+            <div className="text-xs text-amber-400 space-y-0.5">
+              {uploadResult.warnings.map((w, i) => (
+                <p key={i}>Row {w.row}: {w.reason}</p>
+              ))}
+            </div>
+          )}
+          <button
+            onClick={() => setUploadResult(null)}
+            className="text-xs text-white/40 hover:text-white transition-colors"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
       {isAdmin && showAddForm && (
         <form onSubmit={handleAdd} className="bg-surface-card border border-surface-border rounded-lg p-4 grid grid-cols-5 gap-3 items-end">
           <div>
-            <label className="block text-xs text-white/40 mb-1">Vendor Code</label>
-            <input required value={addForm.vendorCode} onChange={(e) => setAddForm({ ...addForm, vendorCode: e.target.value })}
+            <label htmlFor="vendor-code" className="block text-xs text-white/40 mb-1">Vendor Code</label>
+            <input id="vendor-code" required value={addForm.vendorCode} onChange={(e) => setAddForm({ ...addForm, vendorCode: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">Vendor Name</label>
-            <input required value={addForm.vendorName} onChange={(e) => setAddForm({ ...addForm, vendorName: e.target.value })}
+            <label htmlFor="vendor-name" className="block text-xs text-white/40 mb-1">Vendor Name</label>
+            <input id="vendor-name" required value={addForm.vendorName} onChange={(e) => setAddForm({ ...addForm, vendorName: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">Type</label>
-            <select value={addForm.creditorType} onChange={(e) => setAddForm({ ...addForm, creditorType: e.target.value })}
+            <label htmlFor="vendor-type" className="block text-xs text-white/40 mb-1">Type</label>
+            <select id="vendor-type" value={addForm.creditorType} onChange={(e) => setAddForm({ ...addForm, creditorType: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
               <option value="TRADE">TRADE</option>
               <option value="OTHERS">OTHERS</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs text-white/40 mb-1">Aliases (comma-separated)</label>
-            <input value={addForm.aliases} onChange={(e) => setAddForm({ ...addForm, aliases: e.target.value })}
+            <label htmlFor="vendor-aliases" className="block text-xs text-white/40 mb-1">Aliases (comma-separated)</label>
+            <input id="vendor-aliases" value={addForm.aliases} onChange={(e) => setAddForm({ ...addForm, aliases: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div className="flex gap-2">
@@ -202,6 +233,21 @@ export default function Vendors() {
             </button>
           </div>
         </form>
+      )}
+
+      {!isLoading && vendors.length > 0 && (
+        <div className="relative max-w-xs">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search code, name, or alias…"
+            className="w-full bg-surface-card border border-surface-border rounded-lg pl-8 pr-3 py-2 text-xs text-white placeholder-white/20 focus:outline-none focus:border-accent/50 transition-colors"
+          />
+        </div>
       )}
 
       {isLoading ? (
@@ -222,27 +268,27 @@ export default function Vendors() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {vendors.map((vendor) => (
+                {filteredVendors.map((vendor) => (
                   <tr key={vendor.id} className="hover:bg-surface-raised/20 transition-colors">
                     {editingId === vendor.id ? (
                       <>
                         <td className="px-6 py-3">
-                          <input value={editForm.vendorCode} onChange={(e) => setEditForm({ ...editForm, vendorCode: e.target.value })}
+                          <input aria-label="Vendor code" value={editForm.vendorCode} onChange={(e) => setEditForm({ ...editForm, vendorCode: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
-                          <input value={editForm.vendorName} onChange={(e) => setEditForm({ ...editForm, vendorName: e.target.value })}
+                          <input aria-label="Vendor name" value={editForm.vendorName} onChange={(e) => setEditForm({ ...editForm, vendorName: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
-                          <select value={editForm.creditorType} onChange={(e) => setEditForm({ ...editForm, creditorType: e.target.value })}
+                          <select aria-label="Vendor type" value={editForm.creditorType} onChange={(e) => setEditForm({ ...editForm, creditorType: e.target.value })}
                             className="bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent">
                             <option value="TRADE">TRADE</option>
                             <option value="OTHERS">OTHERS</option>
                           </select>
                         </td>
                         <td className="px-6 py-3">
-                          <input value={editForm.aliases} onChange={(e) => setEditForm({ ...editForm, aliases: e.target.value })}
+                          <input aria-label="Aliases" value={editForm.aliases} onChange={(e) => setEditForm({ ...editForm, aliases: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3 text-right space-x-3">
@@ -259,7 +305,7 @@ export default function Vendors() {
                         {isAdmin && (
                           <td className="px-6 py-4 text-right space-x-3">
                             <button onClick={() => startEdit(vendor)} className="text-xs text-white/50 hover:text-white font-medium">Edit</button>
-                            <button onClick={() => handleDelete(vendor)} className="text-xs text-red-400 hover:text-red-300 font-medium">Delete</button>
+                            <button onClick={() => setConfirmDeleteVendor(vendor)} className="text-xs text-red-400 hover:text-red-300 font-medium">Delete</button>
                           </td>
                         )}
                       </>
@@ -271,8 +317,20 @@ export default function Vendors() {
             {vendors.length === 0 && (
               <p className="text-center text-white/30 text-sm py-12">No vendors yet</p>
             )}
+            {vendors.length > 0 && filteredVendors.length === 0 && (
+              <p className="text-center text-white/30 text-sm py-12">No vendors match "{search}"</p>
+            )}
           </div>
         </div>
+      )}
+
+      {confirmDeleteVendor && (
+        <ConfirmModal
+          title="Delete this vendor?"
+          message={`Delete vendor "${confirmDeleteVendor.vendorName}"? This cannot be undone.`}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDeleteVendor(null)}
+        />
       )}
     </div>
   )

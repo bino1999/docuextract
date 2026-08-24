@@ -94,10 +94,12 @@ export async function reviewRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ error: 'Transaction not found' });
       }
 
-      // Validate: all rows must have both glCode and glLabel (PAYMENT included)
+      // Validate: all rows must have both glCode and glLabel — except PAYMENT rows,
+      // which settle an already-recorded expense and don't get a fresh GL code.
+      const resolvedDocumentCategory = body.documentCategory ?? row.documentCategory;
       const resolvedGlCode = body.glCode ?? row.glCode;
       const resolvedGlLabel = body.glLabel ?? row.glLabel;
-      if (!resolvedGlCode || !resolvedGlLabel) {
+      if (resolvedDocumentCategory !== 'PAYMENT' && (!resolvedGlCode || !resolvedGlLabel)) {
         return reply.status(400).send({
           error: 'glCode and glLabel are required',
         });
@@ -158,12 +160,14 @@ export async function reviewRoutes(fastify: FastifyInstance) {
       });
 
       if (pendingCount === 0) {
-        // Final integrity guard: ensure no reviewed row (any category) has null glCode
+        // Final integrity guard: ensure no reviewed non-PAYMENT row has null glCode
+        // (PAYMENT rows are expected to have a null glCode — see glMapper.ts)
         const invalidCount = await prisma.transaction.count({
           where: {
             jobId: id,
             status: 'reviewed',
             glCode: null,
+            documentCategory: { not: 'PAYMENT' },
           },
         });
 
@@ -174,6 +178,7 @@ export async function reviewRoutes(fastify: FastifyInstance) {
               jobId: id,
               status: 'reviewed',
               glCode: null,
+              documentCategory: { not: 'PAYMENT' },
             },
             data: { status: 'needs_review', reviewReason: 'gl_unmatched' },
           });
@@ -611,14 +616,14 @@ export async function reviewRoutes(fastify: FastifyInstance) {
       });
 
       if (pendingCount === 0) {
-        // Integrity guard: ensure no reviewed row has null glCode
+        // Integrity guard: ensure no reviewed non-PAYMENT row has null glCode
         const invalidCount = await prisma.transaction.count({
-          where: { jobId: id, status: 'reviewed', glCode: null },
+          where: { jobId: id, status: 'reviewed', glCode: null, documentCategory: { not: 'PAYMENT' } },
         });
 
         if (invalidCount > 0) {
           await prisma.transaction.updateMany({
-            where: { jobId: id, status: 'reviewed', glCode: null },
+            where: { jobId: id, status: 'reviewed', glCode: null, documentCategory: { not: 'PAYMENT' } },
             data: { status: 'needs_review', reviewReason: 'gl_unmatched' },
           });
           // Job stays pending_review

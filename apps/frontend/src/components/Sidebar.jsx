@@ -15,6 +15,7 @@ function useClientIdFromPath() {
 export default function Sidebar() {
   const urlClientId = useClientIdFromPath()
   const [client, setClient] = useState(null)
+  const [clientError, setClientError] = useState(false)
   const navigate = useNavigate()
 
   // Remember the last client the user was working in so the logo/home link and
@@ -27,7 +28,11 @@ export default function Sidebar() {
 
   useEffect(() => {
     if (!clientId) return
-    getClient(clientId).then(setClient).catch(console.error)
+    let cancelled = false
+    getClient(clientId)
+      .then((c) => { if (!cancelled) { setClient(c); setClientError(false) } })
+      .catch(() => { if (!cancelled) { setClient(null); setClientError(true) } })
+    return () => { cancelled = true }
   }, [clientId])
 
   function handleLogout() {
@@ -59,23 +64,27 @@ export default function Sidebar() {
           <span className="w-6 h-6 rounded-full bg-surface-raised flex items-center justify-center text-[10px] font-mono text-white/60 flex-shrink-0">
             {client?.name ? client.name.slice(0, 2).toUpperCase() : '··'}
           </span>
-          <span className="text-sm text-white truncate">{client?.name ?? 'Loading…'}</span>
+          <span className="text-sm text-white truncate">
+            {clientError ? 'Unable to load' : (client?.name ?? 'Loading…')}
+          </span>
         </div>
         <NavLink to="/select-client" className="block px-2 mt-1 text-xs text-accent hover:text-accent/80 transition-colors">
           Switch client →
         </NavLink>
       </div>
 
-      {/* Nav */}
+      {/* Nav — falls back to Select Client whenever there's no known clientId yet
+          (e.g. a direct deep link to /audit-log before ever visiting a client page),
+          so these never render as literal "/clients/null/..." links. */}
       <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-        <NavLink to={`/clients/${clientId}/dashboard`} className={navLinkClass}>
+        <NavLink to={clientId ? `/clients/${clientId}/dashboard` : '/select-client'} className={navLinkClass}>
           <span>Dashboard</span>
         </NavLink>
-        <NavLink to={`/clients/${clientId}/vendors`} className={navLinkClass}>
+        <NavLink to={clientId ? `/clients/${clientId}/vendors` : '/select-client'} className={navLinkClass}>
           <span>Vendors</span>
         </NavLink>
-        <NavLink to={`/clients/${clientId}/gl-codes`} className={navLinkClass}>
-          <span>GL Codes</span>
+        <NavLink to={clientId ? `/clients/${clientId}/gl-codes` : '/select-client'} className={navLinkClass}>
+          <span>Account Codes</span>
         </NavLink>
       </nav>
 
