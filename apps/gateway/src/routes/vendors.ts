@@ -59,12 +59,12 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     return vendors;
   });
 
-  // POST /clients/:clientId/vendors — create a vendor (admin only)
+  // POST /clients/:clientId/vendors — create a vendor
   fastify.post('/clients/:clientId/vendors', {
     preHandler: authenticate,
     schema: {
       tags: ['Vendors'],
-      summary: 'Create a vendor master row (admin only)',
+      summary: 'Create a vendor master row',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -91,9 +91,6 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId } = request.params as { clientId: string };
     const body = request.body as {
@@ -136,12 +133,12 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // PUT /clients/:clientId/vendors/:vendorId — replace a vendor (admin only)
+  // PUT /clients/:clientId/vendors/:vendorId — replace a vendor
   fastify.put('/clients/:clientId/vendors/:vendorId', {
     preHandler: authenticate,
     schema: {
       tags: ['Vendors'],
-      summary: 'Update a vendor master row (admin only)',
+      summary: 'Update a vendor master row',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -172,9 +169,6 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId, vendorId } = request.params as { clientId: string; vendorId: string };
     const body = request.body as {
@@ -222,12 +216,12 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // DELETE /clients/:clientId/vendors/:vendorId — remove a vendor (admin only)
+  // DELETE /clients/:clientId/vendors/:vendorId — remove a vendor
   fastify.delete('/clients/:clientId/vendors/:vendorId', {
     preHandler: authenticate,
     schema: {
       tags: ['Vendors'],
-      summary: 'Delete a vendor master row (admin only)',
+      summary: 'Delete a vendor master row',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -246,9 +240,6 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId, vendorId } = request.params as { clientId: string; vendorId: string };
     const existing = await prisma.vendorMaster.findFirst({ where: { id: vendorId, clientId } });
@@ -270,12 +261,12 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     return { vendorId };
   });
 
-  // POST /clients/:clientId/vendors/bulk-upload — bulk-create vendors from an .xlsx file (admin only)
+  // POST /clients/:clientId/vendors/bulk-upload — bulk-create vendors from an .xlsx file
   fastify.post('/clients/:clientId/vendors/bulk-upload', {
     preHandler: authenticate,
     schema: {
       tags: ['Vendors'],
-      summary: 'Bulk upload vendor master rows from an .xlsx file (admin only)',
+      summary: 'Bulk upload vendor master rows from an .xlsx file',
       description:
         'Send as `multipart/form-data`. The `file` field must be a `.xlsx` file with a header ' +
         'row and columns: vendorCode, vendorName, creditorType (optional, TRADE/OTHERS), ' +
@@ -302,9 +293,6 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId } = request.params as { clientId: string };
 

@@ -36,7 +36,7 @@ function toPayload(form) {
 export default function Vendors() {
   const { clientId } = useParams()
   const queryClient = useQueryClient()
-  const isAdmin = localStorage.getItem('role') === 'admin'
+  const isAdmin = true // vendors/GL codes are manageable by any authenticated role, not just admin
   const fileInputRef = useRef(null)
 
   const [showAddForm, setShowAddForm] = useState(false)

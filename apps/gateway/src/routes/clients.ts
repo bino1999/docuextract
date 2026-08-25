@@ -48,7 +48,7 @@ export async function clientsRoutes(fastify: FastifyInstance) {
       params: {
         type: 'object',
         required: ['id'],
-        properties: { id: { type: 'string', format: 'uuid' } },
+        properties: { id: { type: 'string' } },
       },
       response: {
         200: {
@@ -144,7 +144,7 @@ export async function clientsRoutes(fastify: FastifyInstance) {
       params: {
         type: 'object',
         required: ['id'],
-        properties: { id: { type: 'string', format: 'uuid' } },
+        properties: { id: { type: 'string' } },
       },
       body: {
         type: 'object',

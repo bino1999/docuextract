@@ -35,9 +35,13 @@ export default function Sidebar() {
     return () => { cancelled = true }
   }, [clientId])
 
+  const userEmail = localStorage.getItem('email')
+  const userRole = localStorage.getItem('role')
+
   function handleLogout() {
     localStorage.removeItem('token')
     localStorage.removeItem('role')
+    localStorage.removeItem('email')
     navigate('/login')
   }
 
@@ -98,8 +102,19 @@ export default function Sidebar() {
         </NavLink>
       </nav>
 
-      {/* Logout */}
+      {/* Logged-in user + Logout */}
       <div className="p-3 border-t border-surface-border">
+        {userEmail && (
+          <div className="flex items-center gap-2 px-3 py-1.5 mb-1">
+            <span className="w-6 h-6 rounded-full bg-surface-raised flex items-center justify-center text-[10px] font-mono text-white/60 flex-shrink-0">
+              {userEmail.slice(0, 2).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs text-white/70 truncate">{userEmail}</p>
+              {userRole && <p className="text-[10px] text-white/30 capitalize">{userRole}</p>}
+            </div>
+          </div>
+        )}
         <button
           onClick={handleLogout}
           className="w-full text-left px-3 py-2 rounded-lg text-sm text-white/40 hover:text-white hover:bg-surface-raised transition-colors"

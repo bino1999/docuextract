@@ -69,12 +69,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     return glCodes;
   });
 
-  // POST /clients/:clientId/gl-codes — create a GL rule (admin only)
+  // POST /clients/:clientId/gl-codes — create a GL rule
   fastify.post('/clients/:clientId/gl-codes', {
     preHandler: authenticate,
     schema: {
       tags: ['GL Codes'],
-      summary: 'Create a GL account rule (admin only)',
+      summary: 'Create a GL account rule',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -103,9 +103,6 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId } = request.params as { clientId: string };
     const body = request.body as {
@@ -178,12 +175,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // PUT /clients/:clientId/gl-codes/:glId — update a GL rule (admin only)
+  // PUT /clients/:clientId/gl-codes/:glId — update a GL rule
   fastify.put('/clients/:clientId/gl-codes/:glId', {
     preHandler: authenticate,
     schema: {
       tags: ['GL Codes'],
-      summary: 'Update a GL account rule (admin only)',
+      summary: 'Update a GL account rule',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -216,9 +213,6 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId, glId } = request.params as { clientId: string; glId: string };
     const body = request.body as {
@@ -289,12 +283,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // DELETE /clients/:clientId/gl-codes/:glId — remove a GL rule (admin only)
+  // DELETE /clients/:clientId/gl-codes/:glId — remove a GL rule
   fastify.delete('/clients/:clientId/gl-codes/:glId', {
     preHandler: authenticate,
     schema: {
       tags: ['GL Codes'],
-      summary: 'Delete a GL account rule (admin only)',
+      summary: 'Delete a GL account rule',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -313,9 +307,6 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId, glId } = request.params as { clientId: string; glId: string };
     const existing = await prisma.chartOfAccount.findFirst({ where: { id: glId, clientId } });
@@ -337,12 +328,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     return { glId };
   });
 
-  // POST /clients/:clientId/gl-codes/reorder — set the matching-priority order (admin only)
+  // POST /clients/:clientId/gl-codes/reorder — set the matching-priority order
   fastify.post('/clients/:clientId/gl-codes/reorder', {
     preHandler: authenticate,
     schema: {
       tags: ['GL Codes'],
-      summary: 'Reorder GL account rules by matching priority (admin only)',
+      summary: 'Reorder GL account rules by matching priority',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -365,9 +356,6 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId } = request.params as { clientId: string };
     const { orderedIds } = request.body as { orderedIds: string[] };
@@ -404,12 +392,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     return { updatedCount: orderedIds.length };
   });
 
-  // POST /clients/:clientId/gl-codes/bulk-upload — bulk-create GL rules from an .xlsx file (admin only)
+  // POST /clients/:clientId/gl-codes/bulk-upload — bulk-create GL rules from an .xlsx file
   fastify.post('/clients/:clientId/gl-codes/bulk-upload', {
     preHandler: authenticate,
     schema: {
       tags: ['GL Codes'],
-      summary: 'Bulk upload GL account rules from an .xlsx file (admin only)',
+      summary: 'Bulk upload GL account rules from an .xlsx file',
       description:
         'Send as `multipart/form-data`. The `file` field must be a `.xlsx` file with a header ' +
         'row and columns: glCode, glLabel, keywords (optional, comma-separated), ' +
@@ -439,9 +427,6 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     },
   }, async (request, reply) => {
     const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
 
     const { clientId } = request.params as { clientId: string };
 

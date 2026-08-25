@@ -67,7 +67,7 @@ function findDuplicate(form, rules, excludeId) {
 export default function GLCodes() {
   const { clientId } = useParams()
   const queryClient = useQueryClient()
-  const isAdmin = localStorage.getItem('role') === 'admin'
+  const isAdmin = true // vendors/GL codes are manageable by any authenticated role, not just admin
   const fileInputRef = useRef(null)
 
   const [showAddForm, setShowAddForm] = useState(false)

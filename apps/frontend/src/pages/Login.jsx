@@ -17,6 +17,7 @@ export default function Login() {
       const { token, user } = await login(email, password)
       localStorage.setItem('token', token)
       localStorage.setItem('role', user.role)
+      localStorage.setItem('email', user.email)
       navigate('/select-client')
     } catch (err) {
       setError(err.message || 'Invalid email or password.')
