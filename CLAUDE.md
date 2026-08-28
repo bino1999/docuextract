@@ -125,7 +125,13 @@ This is the core flow and spans multiple files in `apps/gateway/src/pipeline/`:
      deliberately have no rule, so those rows fall through to review instead of guessing);
      `outletCode` is parsed once from the upload filename (`routes/upload.ts`), stamped on
      `Job`/`Transaction`, and passed into `assignGLCode()` by `runner.ts` — it's not read per row
-     from the statement itself; (2) case-insensitive substring keyword match against
+     from the statement itself; (1C) vendor + `invoiceNumberPrefixOverride` combined match — for a
+     vendor whose reference-number convention reliably signals what a row is even when the
+     statement gives it no description text for keyword matching to catch (e.g. Malaysian Hoya
+     Lens `CH`-prefixed credit notes → `6021/000`, verified against the real Standard Ledger
+     across multiple months); real, admin-editable `ChartOfAccount` data (Vendor Override +
+     Invoice Prefix on the GL Codes screen), same shape as Doc Category/Outlet, not a hardcoded
+     special case; (2) case-insensitive substring keyword match against
      `documentDescription`, first matching rule in array/sortOrder order wins — checked **before**
      vendor override on purpose, confirmed against real ledger postings that a vendor's
      return/discount line must not be swallowed by that vendor's own default code (e.g.

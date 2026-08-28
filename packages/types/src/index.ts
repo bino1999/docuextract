@@ -14,7 +14,13 @@ export type TransactionStatus = 'raw' | 'approved' | 'needs_review' | 'reviewed'
 export type DocumentCategory = 'SOA' | 'INVOICE' | 'CN' | 'PAYMENT';
 
 // GL match method
-export type GLMatchMethod = 'vendor_override' | 'keyword' | 'fallback' | 'manual' | 'payment_skip';
+export type GLMatchMethod =
+  | 'vendor_override'
+  | 'keyword'
+  | 'invoice_prefix_override'
+  | 'fallback'
+  | 'manual'
+  | 'payment_skip';
 
 // Review reason — why a row was flagged for human review
 export type ReviewReason = 'vendor_unmatched' | 'gl_unmatched' | 'low_confidence' | 'row_count_mismatch';

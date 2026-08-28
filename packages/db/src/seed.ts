@@ -139,6 +139,15 @@ async function seed() {
   const glAccounts = [
     // ── Trade optical suppliers → 6011/000 PURCHASES - OTHER SUPPLIES ──────
     { glCode: '6011/000', glLabel: 'Purchases - Other Supplies', keywords: [], vendorCodeOverride: 'VTLO10010457' }, // Malaysian Hoya Lens
+    // Malaysian Hoya Lens credit notes numbered like CH25006435 are always
+    // goods returns — confirmed against the real Standard Ledger across three
+    // separate months (Jul/Oct/Nov 2025). None of those rows have "GOODS
+    // RETURNED" text on the original statement (that text is only added later,
+    // in the bookkeeper's own ledger posting), so Step 2's keyword rule has
+    // nothing to catch — without this prefix rule they'd wrongly fall through
+    // to Hoya's plain default above. Previously a hardcoded special case; now
+    // real data, same shape as the Focus Point HQ Doc-Category rule below.
+    { glCode: '6021/000', glLabel: 'Purchases Returned - Other Supplies', keywords: [], vendorCodeOverride: 'VTLO10010457', invoiceNumberPrefixOverride: 'CH' },
     { glCode: '6011/000', glLabel: 'Purchases - Other Supplies', keywords: [], vendorCodeOverride: '4000/I01' },     // ILT Optics
     { glCode: '6011/000', glLabel: 'Purchases - Other Supplies', keywords: [], vendorCodeOverride: 'VTLO10010005' }, // Bausch & Lomb
     { glCode: '6011/000', glLabel: 'Purchases - Other Supplies', keywords: [], vendorCodeOverride: '4000/A03' },     // Alcon
@@ -250,6 +259,7 @@ async function seed() {
     const gl = glAccounts[i] as (typeof glAccounts)[number] & {
       documentCategoryOverride?: 'SOA' | 'INVOICE' | 'CN' | 'PAYMENT';
       outletOverride?: string;
+      invoiceNumberPrefixOverride?: string;
     };
     await prisma.chartOfAccount.create({
       data: {
@@ -261,6 +271,7 @@ async function seed() {
         vendorCodeOverride: gl.vendorCodeOverride ?? null,
         documentCategoryOverride: gl.documentCategoryOverride ?? null,
         outletOverride: gl.outletOverride ?? null,
+        invoiceNumberPrefixOverride: gl.invoiceNumberPrefixOverride ?? null,
         sortOrder: i,
       },
     });

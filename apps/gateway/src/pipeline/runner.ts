@@ -281,7 +281,7 @@ async function runEnrichment(jobId: string): Promise<void> {
         }
       }
 
-      const glResult = assignGLCode(vendorCode, tx.documentCategory, tx.documentDescription, chartOfAccounts, tx.outletCode);
+      const glResult = assignGLCode(vendorCode, tx.documentCategory, tx.documentDescription, chartOfAccounts, tx.outletCode, tx.invoiceNumber);
       const routeResult = routeRow(vendorCode, glResult.glCode, tx.confidence, tx.reviewReason, tx.documentCategory);
       const { status, reviewReason } = routeResult;
 

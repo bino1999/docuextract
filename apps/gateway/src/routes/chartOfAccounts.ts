@@ -32,6 +32,7 @@ interface ParsedGLRow {
   vendorCodeOverride: string | null;
   documentCategoryOverride: DocumentCategoryValue | null;
   outletOverride: string | null;
+  invoiceNumberPrefixOverride: string | null;
 }
 
 async function nextSortOrder(clientId: string): Promise<number> {
@@ -91,6 +92,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
           vendorCodeOverride: { type: 'string' },
           documentCategoryOverride: { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
           outletOverride: { type: 'string' },
+          invoiceNumberPrefixOverride: { type: 'string' },
         },
       },
       response: {
@@ -112,6 +114,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
       vendorCodeOverride?: string;
       documentCategoryOverride?: string;
       outletOverride?: string;
+      invoiceNumberPrefixOverride?: string;
     };
 
     if (!body.glCode || !body.glLabel) {
@@ -126,19 +129,24 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     if (body.outletOverride && !body.vendorCodeOverride) {
       return reply.status(400).send({ error: 'outletOverride can only be set together with vendorCodeOverride — it narrows that vendor\'s rule to one outlet, it does not stand alone' });
     }
+    if (body.invoiceNumberPrefixOverride && !body.vendorCodeOverride) {
+      return reply.status(400).send({ error: 'invoiceNumberPrefixOverride can only be set together with vendorCodeOverride — it narrows that vendor\'s rule to invoice numbers starting with this prefix, it does not stand alone' });
+    }
 
     // The DB-level unique constraint allows two rows for the same vendor to both
     // have documentCategoryOverride: null (Postgres treats NULL as distinct from
     // NULL), so a duplicate "vendor default" row has to be caught here instead.
-    // Scoped by outletOverride too, so a vendor can have both a true catch-all
-    // default (no outlet) and one or more outlet-narrowed rules without colliding.
+    // Scoped by outletOverride and invoiceNumberPrefixOverride too, so a vendor
+    // can have a true catch-all default (neither set) plus one or more
+    // outlet-narrowed and/or prefix-narrowed rules, all without colliding.
     if (body.vendorCodeOverride && !body.documentCategoryOverride) {
       const outletOverride = body.outletOverride?.trim() || null;
+      const invoiceNumberPrefixOverride = body.invoiceNumberPrefixOverride?.trim() || null;
       const existingDefault = await prisma.chartOfAccount.findFirst({
-        where: { clientId, vendorCodeOverride: body.vendorCodeOverride, documentCategoryOverride: null, outletOverride },
+        where: { clientId, vendorCodeOverride: body.vendorCodeOverride, documentCategoryOverride: null, outletOverride, invoiceNumberPrefixOverride },
       });
       if (existingDefault) {
-        return reply.status(409).send({ error: `vendorCodeOverride '${body.vendorCodeOverride}'${outletOverride ? ` + outlet '${outletOverride}'` : ''} already has a default rule (glCode ${existingDefault.glCode}) for this client` });
+        return reply.status(409).send({ error: `vendorCodeOverride '${body.vendorCodeOverride}'${outletOverride ? ` + outlet '${outletOverride}'` : ''}${invoiceNumberPrefixOverride ? ` + invoice prefix '${invoiceNumberPrefixOverride}'` : ''} already has a rule (glCode ${existingDefault.glCode}) for this client` });
       }
     }
 
@@ -153,6 +161,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
           vendorCodeOverride: body.vendorCodeOverride ?? null,
           documentCategoryOverride: (body.documentCategoryOverride as DocumentCategoryValue | undefined) ?? null,
           outletOverride: body.outletOverride ?? null,
+          invoiceNumberPrefixOverride: body.invoiceNumberPrefixOverride ?? null,
           sortOrder,
         },
       });
@@ -200,6 +209,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
           vendorCodeOverride: { type: 'string' },
           documentCategoryOverride: { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
           outletOverride: { type: 'string' },
+          invoiceNumberPrefixOverride: { type: 'string' },
         },
       },
       response: {
@@ -222,6 +232,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
       vendorCodeOverride?: string;
       documentCategoryOverride?: string;
       outletOverride?: string;
+      invoiceNumberPrefixOverride?: string;
     };
 
     if (!body.glCode || !body.glLabel) {
@@ -236,6 +247,9 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     if (body.outletOverride && !body.vendorCodeOverride) {
       return reply.status(400).send({ error: 'outletOverride can only be set together with vendorCodeOverride — it narrows that vendor\'s rule to one outlet, it does not stand alone' });
     }
+    if (body.invoiceNumberPrefixOverride && !body.vendorCodeOverride) {
+      return reply.status(400).send({ error: 'invoiceNumberPrefixOverride can only be set together with vendorCodeOverride — it narrows that vendor\'s rule to invoice numbers starting with this prefix, it does not stand alone' });
+    }
 
     const existing = await prisma.chartOfAccount.findFirst({ where: { id: glId, clientId } });
     if (!existing) {
@@ -244,11 +258,12 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
 
     if (body.vendorCodeOverride && !body.documentCategoryOverride) {
       const outletOverride = body.outletOverride?.trim() || null;
+      const invoiceNumberPrefixOverride = body.invoiceNumberPrefixOverride?.trim() || null;
       const existingDefault = await prisma.chartOfAccount.findFirst({
-        where: { clientId, vendorCodeOverride: body.vendorCodeOverride, documentCategoryOverride: null, outletOverride, id: { not: glId } },
+        where: { clientId, vendorCodeOverride: body.vendorCodeOverride, documentCategoryOverride: null, outletOverride, invoiceNumberPrefixOverride, id: { not: glId } },
       });
       if (existingDefault) {
-        return reply.status(409).send({ error: `vendorCodeOverride '${body.vendorCodeOverride}'${outletOverride ? ` + outlet '${outletOverride}'` : ''} already has a default rule (glCode ${existingDefault.glCode}) for this client` });
+        return reply.status(409).send({ error: `vendorCodeOverride '${body.vendorCodeOverride}'${outletOverride ? ` + outlet '${outletOverride}'` : ''}${invoiceNumberPrefixOverride ? ` + invoice prefix '${invoiceNumberPrefixOverride}'` : ''} already has a rule (glCode ${existingDefault.glCode}) for this client` });
       }
     }
 
@@ -262,6 +277,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
           vendorCodeOverride: body.vendorCodeOverride ?? null,
           documentCategoryOverride: (body.documentCategoryOverride as DocumentCategoryValue | undefined) ?? null,
           outletOverride: body.outletOverride ?? null,
+          invoiceNumberPrefixOverride: body.invoiceNumberPrefixOverride ?? null,
         },
       });
 
@@ -403,7 +419,9 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
         'row and columns: glCode, glLabel, keywords (optional, comma-separated), ' +
         'vendorCodeOverride (optional), documentCategory (optional, one of SOA/INVOICE/CN/PAYMENT ' +
         '— only valid together with vendorCodeOverride, narrows that vendor\'s rule to one ' +
-        'document type), outletOverride (optional).',
+        'document type), outletOverride (optional, only valid together with vendorCodeOverride), ' +
+        'invoiceNumberPrefixOverride (optional, only valid together with vendorCodeOverride — ' +
+        'narrows that vendor\'s rule to invoice numbers starting with this prefix).',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -461,15 +479,16 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
 
     const existingRules = await prisma.chartOfAccount.findMany({
       where: { clientId },
-      select: { glCode: true, glLabel: true, keywords: true, vendorCodeOverride: true, documentCategoryOverride: true, outletOverride: true },
+      select: { glCode: true, glLabel: true, keywords: true, vendorCodeOverride: true, documentCategoryOverride: true, outletOverride: true, invoiceNumberPrefixOverride: true },
     });
-    // Keyed by `${vendorCode}::${category ?? 'DEFAULT'}::${outlet ?? 'ANY'}` so a
-    // vendor can have a default row, category-narrowed rules, and outlet-narrowed
-    // rules all at once without colliding with each other.
+    // Keyed by `${vendorCode}::${category ?? 'DEFAULT'}::${outlet ?? 'ANY'}::${prefix ?? 'ANY'}`
+    // so a vendor can have a default row, category-narrowed rules,
+    // outlet-narrowed rules, and prefix-narrowed rules all at once without
+    // colliding with each other.
     const existingVendorRules = new Set(
       existingRules
         .filter((r) => r.vendorCodeOverride)
-        .map((r) => `${r.vendorCodeOverride}::${r.documentCategoryOverride ?? 'DEFAULT'}::${r.outletOverride ?? 'ANY'}`),
+        .map((r) => `${r.vendorCodeOverride}::${r.documentCategoryOverride ?? 'DEFAULT'}::${r.outletOverride ?? 'ANY'}::${r.invoiceNumberPrefixOverride ?? 'ANY'}`),
     );
     const seenVendorRulesInFile = new Set<string>();
 
@@ -496,6 +515,9 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
       const outletOverrideRaw = columnIndex.outletoverride
         ? String(row.getCell(columnIndex.outletoverride).value ?? '').trim()
         : '';
+      const invoiceNumberPrefixOverrideRaw = columnIndex.invoicenumberprefixoverride
+        ? String(row.getCell(columnIndex.invoicenumberprefixoverride).value ?? '').trim()
+        : '';
 
       if (!glCode || !glLabel) {
         errors.push({ row: rowNumber, reason: 'missing glCode or glLabel' });
@@ -509,6 +531,7 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
       const vendorCodeOverride = vendorCodeOverrideRaw || null;
       const documentCategoryOverride = documentCategoryRaw ? (documentCategoryRaw as DocumentCategoryValue) : null;
       const outletOverride = outletOverrideRaw || null;
+      const invoiceNumberPrefixOverride = invoiceNumberPrefixOverrideRaw || null;
       if (documentCategoryOverride && !vendorCodeOverride) {
         errors.push({ row: rowNumber, reason: 'documentCategory can only be set together with vendorCodeOverride' });
         continue;
@@ -517,15 +540,19 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
         errors.push({ row: rowNumber, reason: 'outletOverride can only be set together with vendorCodeOverride' });
         continue;
       }
+      if (invoiceNumberPrefixOverride && !vendorCodeOverride) {
+        errors.push({ row: rowNumber, reason: 'invoiceNumberPrefixOverride can only be set together with vendorCodeOverride' });
+        continue;
+      }
 
       if (vendorCodeOverride) {
-        const vendorRuleKey = `${vendorCodeOverride}::${documentCategoryOverride ?? 'DEFAULT'}::${outletOverride ?? 'ANY'}`;
+        const vendorRuleKey = `${vendorCodeOverride}::${documentCategoryOverride ?? 'DEFAULT'}::${outletOverride ?? 'ANY'}::${invoiceNumberPrefixOverride ?? 'ANY'}`;
         if (seenVendorRulesInFile.has(vendorRuleKey)) {
-          errors.push({ row: rowNumber, reason: `duplicate rule for vendorCodeOverride '${vendorCodeOverride}'${documentCategoryOverride ? ` + ${documentCategoryOverride}` : ''}${outletOverride ? ` + outlet ${outletOverride}` : ''} within file` });
+          errors.push({ row: rowNumber, reason: `duplicate rule for vendorCodeOverride '${vendorCodeOverride}'${documentCategoryOverride ? ` + ${documentCategoryOverride}` : ''}${outletOverride ? ` + outlet ${outletOverride}` : ''}${invoiceNumberPrefixOverride ? ` + invoice prefix ${invoiceNumberPrefixOverride}` : ''} within file` });
           continue;
         }
         if (existingVendorRules.has(vendorRuleKey)) {
-          errors.push({ row: rowNumber, reason: `vendorCodeOverride '${vendorCodeOverride}'${documentCategoryOverride ? ` + ${documentCategoryOverride}` : ''}${outletOverride ? ` + outlet ${outletOverride}` : ''} already assigned for this client` });
+          errors.push({ row: rowNumber, reason: `vendorCodeOverride '${vendorCodeOverride}'${documentCategoryOverride ? ` + ${documentCategoryOverride}` : ''}${outletOverride ? ` + outlet ${outletOverride}` : ''}${invoiceNumberPrefixOverride ? ` + invoice prefix ${invoiceNumberPrefixOverride}` : ''} already assigned for this client` });
           continue;
         }
       }
@@ -549,8 +576,8 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
         }
       }
 
-      if (vendorCodeOverride) seenVendorRulesInFile.add(`${vendorCodeOverride}::${documentCategoryOverride ?? 'DEFAULT'}::${outletOverride ?? 'ANY'}`);
-      validRows.push({ glCode, glLabel, keywords, vendorCodeOverride, documentCategoryOverride, outletOverride });
+      if (vendorCodeOverride) seenVendorRulesInFile.add(`${vendorCodeOverride}::${documentCategoryOverride ?? 'DEFAULT'}::${outletOverride ?? 'ANY'}::${invoiceNumberPrefixOverride ?? 'ANY'}`);
+      validRows.push({ glCode, glLabel, keywords, vendorCodeOverride, documentCategoryOverride, outletOverride, invoiceNumberPrefixOverride });
     }
 
     let insertedCount = 0;

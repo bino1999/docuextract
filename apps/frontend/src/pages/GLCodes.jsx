@@ -14,7 +14,7 @@ import ConfirmModal from '../components/ConfirmModal'
 
 const DOCUMENT_CATEGORIES = ['SOA', 'INVOICE', 'CN', 'PAYMENT']
 
-const emptyForm = { glCode: '', glLabel: '', keywords: '', vendorCodeOverride: '', documentCategoryOverride: '', outletOverride: '' }
+const emptyForm = { glCode: '', glLabel: '', keywords: '', vendorCodeOverride: '', documentCategoryOverride: '', outletOverride: '', invoiceNumberPrefixOverride: '' }
 
 function toFormData(rule) {
   return {
@@ -24,6 +24,7 @@ function toFormData(rule) {
     vendorCodeOverride: rule.vendorCodeOverride ?? '',
     documentCategoryOverride: rule.documentCategoryOverride ?? '',
     outletOverride: rule.outletOverride ?? '',
+    invoiceNumberPrefixOverride: rule.invoiceNumberPrefixOverride ?? '',
   }
 }
 
@@ -38,21 +39,24 @@ function toPayload(form) {
     vendorCodeOverride: form.vendorCodeOverride.trim() || null,
     documentCategoryOverride: form.documentCategoryOverride || null,
     outletOverride: form.outletOverride.trim() || null,
+    invoiceNumberPrefixOverride: form.invoiceNumberPrefixOverride.trim() || null,
   }
 }
 
-// Doc Category / Outlet overrides only take effect paired with a Vendor Code
-// Override (see the priority-order copy in the page header) — without one they
-// can never match anything, so block saving a rule shaped that way.
+// Doc Category / Outlet / Invoice Prefix overrides only take effect paired
+// with a Vendor Code Override (see the priority-order copy in the page
+// header) — without one they can never match anything, so block saving a
+// rule shaped that way.
 function validationError(form) {
-  if (!form.vendorCodeOverride.trim() && (form.documentCategoryOverride || form.outletOverride.trim())) {
-    return 'Doc Category and Outlet overrides only apply together with a Vendor Code Override — add one, or clear Doc Category/Outlet.'
+  if (!form.vendorCodeOverride.trim() && (form.documentCategoryOverride || form.outletOverride.trim() || form.invoiceNumberPrefixOverride.trim())) {
+    return 'Doc Category, Outlet, and Invoice Prefix overrides only apply together with a Vendor Code Override — add one, or clear Doc Category/Outlet/Invoice Prefix.'
   }
   return null
 }
 
-// Two rules with the same vendor + doc-category + outlet combination are
-// ambiguous — only one could ever actually apply, so flag it before saving.
+// Two rules with the same vendor + doc-category + outlet + invoice-prefix
+// combination are ambiguous — only one could ever actually apply, so flag it
+// before saving.
 function findDuplicate(form, rules, excludeId) {
   const vendor = form.vendorCodeOverride.trim()
   if (!vendor) return null
@@ -60,7 +64,8 @@ function findDuplicate(form, rules, excludeId) {
     r.id !== excludeId &&
     (r.vendorCodeOverride ?? '') === vendor &&
     (r.documentCategoryOverride ?? '') === (form.documentCategoryOverride ?? '') &&
-    (r.outletOverride ?? '') === form.outletOverride.trim()
+    (r.outletOverride ?? '') === form.outletOverride.trim() &&
+    (r.invoiceNumberPrefixOverride ?? '') === form.invoiceNumberPrefixOverride.trim()
   )
 }
 
@@ -93,7 +98,8 @@ export default function GLCodes() {
       r.glCode.toLowerCase().includes(term) ||
       r.glLabel.toLowerCase().includes(term) ||
       (r.keywords ?? []).some((k) => k.toLowerCase().includes(term)) ||
-      (r.vendorCodeOverride ?? '').toLowerCase().includes(term)
+      (r.vendorCodeOverride ?? '').toLowerCase().includes(term) ||
+      (r.invoiceNumberPrefixOverride ?? '').toLowerCase().includes(term)
     )
   }, [rules, search])
 
@@ -205,6 +211,7 @@ export default function GLCodes() {
           <ol className="text-white/40 text-xs mt-2 space-y-1 list-decimal list-inside max-w-2xl">
             <li><span className="text-white/60">Vendor Override + Doc Category</span> — applies only to that vendor's SOA/INVOICE/CN/PAYMENT rows</li>
             <li><span className="text-white/60">Vendor Override + Outlet</span> — applies only to that vendor's rows from one outlet (e.g. F5063 vs F5080); use this when the same vendor needs a different code per location, such as a utility billed per-meter</li>
+            <li><span className="text-white/60">Vendor Override + Invoice Prefix</span> — applies only when that vendor's invoice/reference number starts with a given prefix (e.g. Hoya's "CH..." credit notes are always returns); use this when the numbering convention itself signals what a row is, even with no description text to match on</li>
             <li><span className="text-white/60">Keywords</span> — scans the transaction description; first matching rule top-to-bottom wins, and beats a plain Vendor Override</li>
             <li><span className="text-white/60">Vendor Override alone</span> — that vendor's fallback, used only when nothing more specific matched</li>
           </ol>
@@ -302,6 +309,11 @@ export default function GLCodes() {
             <input id="gl-outlet" placeholder="e.g. F5063" value={addForm.outletOverride} onChange={(e) => setAddForm({ ...addForm, outletOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
+          <div>
+            <label htmlFor="gl-invoice-prefix" className="block text-xs text-white/40 mb-1">Invoice Prefix (needs Vendor Override)</label>
+            <input id="gl-invoice-prefix" placeholder="e.g. CH" value={addForm.invoiceNumberPrefixOverride} onChange={(e) => setAddForm({ ...addForm, invoiceNumberPrefixOverride: e.target.value })}
+              className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
+          </div>
           <div className="flex gap-2">
             <button type="submit" disabled={saving} className="bg-accent hover:bg-accent/90 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
               Save
@@ -345,6 +357,7 @@ export default function GLCodes() {
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Override</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Doc Category</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Outlet</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">Invoice Prefix</th>
                   {isAdmin && <th className="text-right text-white/40 font-normal px-6 py-4">Actions</th>}
                 </tr>
               </thead>
@@ -399,6 +412,10 @@ export default function GLCodes() {
                           <input aria-label="Outlet override" value={editForm.outletOverride} onChange={(e) => setEditForm({ ...editForm, outletOverride: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
+                        <td className="px-6 py-3">
+                          <input aria-label="Invoice prefix override" value={editForm.invoiceNumberPrefixOverride} onChange={(e) => setEditForm({ ...editForm, invoiceNumberPrefixOverride: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                        </td>
                         <td className="px-6 py-3 text-right space-x-3">
                           <button disabled={saving} onClick={() => handleSaveEdit(rule.id)} className="text-xs text-accent hover:text-accent/80 font-medium">Save</button>
                           <button onClick={() => setEditingId(null)} className="text-xs text-white/40 hover:text-white">Cancel</button>
@@ -412,6 +429,7 @@ export default function GLCodes() {
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.vendorCodeOverride || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.documentCategoryOverride || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.outletOverride || '—'}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.invoiceNumberPrefixOverride || '—'}</td>
                         {isAdmin && (
                           <td className="px-6 py-4 text-right space-x-3">
                             <button onClick={() => startEdit(rule)} className="text-xs text-white/50 hover:text-white font-medium">Edit</button>

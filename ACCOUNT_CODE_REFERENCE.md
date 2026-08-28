@@ -73,7 +73,7 @@ The app does not keep those column names — it translates them:
 | On the statement | Becomes, in the app | Used for account-code matching? |
 |---|---|---|
 | `TYPE` (e.g. `IN`, `RV`, `CN`, `OR`) | `documentCategory` (`SOA` / `INVOICE` / `CN` / `PAYMENT`) | **Yes** — the single most important signal. See §4. |
-| `REF` (e.g. `01062834`, `OR00026066`) | `invoiceNumber` (a generic "document reference number", not literally invoice-only) | Only indirectly, and only for Focus Point vendor identification (§6) — never for account-code matching itself |
+| `REF` (e.g. `01062834`, `OR00026066`) | `invoiceNumber` (a generic "document reference number", not literally invoice-only) | **Yes** (Step 1C, `invoiceNumberPrefixOverride`) — but only if a rule for that vendor's prefix exists; also used indirectly for Focus Point vendor identification (§6) |
 | `DESCRIPTION` | `documentDescription` | **Yes** — this is what Keyword rules scan (§4, Priority 2) |
 | `DEBIT` / `CREDIT` | `debit` / `credit` | Not directly — but the direction is usually implied by the description text (e.g. "GOODS RETURNED" only ever appears on credit lines) |
 
@@ -127,6 +127,38 @@ Guessing which meter a given F5063 TNB row belongs to would be wrong roughly hal
 time, so those rows fall through to Step 4 (`fallback` → `needs_review`) for a human
 with the actual meter bill in hand, rather than a rule guessing for them.
 
+### Step 1C — Vendor + invoice-number-prefix combined match
+```
+find a rule where: rule.vendorCodeOverride === vendorCode
+                AND rule.invoiceNumberPrefixOverride is set
+                AND invoiceNumber.toUpperCase().startsWith(rule.invoiceNumberPrefixOverride.toUpperCase())
+                AND rule.documentCategoryOverride is empty
+```
+For a vendor whose reference-number *shape* reliably signals what a row is, even when
+the statement gives the row no description text at all for Step 2's keyword match to
+catch. Real, admin-editable `ChartOfAccount` data (Vendor Override + Invoice Prefix on the
+GL Codes screen) — the same shape as Step 1/1B, not a hardcoded special case. (It started
+out as one, briefly — see the changelog — before being wired through as a real column, the
+same way Outlet was in item 7.)
+
+Real example: Malaysian Hoya Lens (`VTLO10010457`) credit notes numbered like
+`CH25006435` are always goods returns — confirmed against the real Standard Ledger
+across three separate months (Jul/Oct/Nov 2025), where every `CH`-prefixed row posts to
+`6021/000` (Purchases Returned). None of those rows have "GOODS RETURNED" text on the
+original statement — that text only appears in the bookkeeper's own ledger posting, added
+after the fact — so without this override those rows would fall through to Hoya's plain
+default (`6011/000`) instead, since Step 2's keyword rule has nothing to match against.
+`FCH`-prefixed numbers (a separate, unrelated pattern — prompt payment discounts) are
+*not* in this override list, because their statement text does say "PROMPT PAYMENT
+DISCOUNT," so Step 2 already handles them correctly on its own.
+
+**Not every vendor with a consistent-looking prefix gets one of these.** ILT Optics's `CN`
+prefix looks similar at a glance but was deliberately *not* added — it actually covers at
+least three different real meanings (cash discount, e-invoice reversal, goods return)
+depending on the exact reference-number shape, so a blanket prefix rule for it would be
+wrong some of the time. Only add an entry here after checking multiple real ledger periods
+confirm one prefix means one thing, every time.
+
 ### Step 2 — Keyword match on description
 ```
 for each rule with keywords, in table order:
@@ -170,13 +202,14 @@ human reviewer instead of guessing wrong.
 
 | Column | What it means |
 |---|---|
-| **Order** | This rule's position. **Only matters for rules that have Keywords** — reordering a plain Vendor Override row (no keywords) does nothing, because vendor lookups aren't order-dependent (a vendor code can only have one rule per Doc Category, and one per Outlet, anyway). |
+| **Order** | This rule's position. **Only matters for rules that have Keywords** — reordering a plain Vendor Override row (no keywords) does nothing, because vendor lookups aren't order-dependent (a vendor code can only have one rule per Doc Category, one per Outlet, and one per Invoice Prefix, anyway). |
 | **GL Code** | The account/category code that gets stamped on the transaction. |
 | **Label** | Human-readable name, pulled from the Chart of Accounts. Purely descriptive — doesn't affect matching. |
 | **Keywords** | Text that, if found anywhere in the transaction's description, triggers this rule (Step 2). Shown as `—` when empty. |
-| **Vendor Override** | The specific vendor this rule applies to (Step 1, 1B, or 3). Shown as `—` when empty (a pure keyword rule, any vendor). |
+| **Vendor Override** | The specific vendor this rule applies to (Step 1, 1B, 1C, or 3). Shown as `—` when empty (a pure keyword rule, any vendor). |
 | **Doc Category** | Narrows a Vendor Override rule to one document type only (`SOA` / `INVOICE` / `CN` / `PAYMENT`). **Can only be set together with a Vendor Override** — it doesn't mean anything on its own. Shown as `—` (meaning "any category / the vendor's default") when empty. |
-| **Outlet** | Narrows a Vendor Override rule to one physical outlet only (e.g. `F5063`, `F5080` — matched against `Transaction.outletCode`, which comes from the upload filename, not from anything on the statement itself). **Can only be set together with a Vendor Override**, same rule as Doc Category. A vendor rule can have a Doc Category *or* an Outlet narrowing it, not both at once currently. Shown as `—` when empty. |
+| **Outlet** | Narrows a Vendor Override rule to one physical outlet only (e.g. `F5063`, `F5080` — matched against `Transaction.outletCode`, which comes from the upload filename, not from anything on the statement itself). **Can only be set together with a Vendor Override**, same rule as Doc Category. Shown as `—` when empty. |
+| **Invoice Prefix** | Narrows a Vendor Override rule to invoice/reference numbers that *start with* this text (case-insensitive), e.g. `CH` for Malaysian Hoya Lens's return credit notes. **Can only be set together with a Vendor Override**, same rule as Doc Category/Outlet. Use this when the numbering convention itself signals what a row is, even when the description text doesn't. Shown as `—` when empty. A rule can currently be narrowed by only *one* of Doc Category / Outlet / Invoice Prefix, not more than one at once. |
 
 ---
 
@@ -209,6 +242,7 @@ worth knowing how that step works too:
 |---|---|---|---|---|
 | Hoya invoice, desc "PURCHASES" | `VTLO10010457` | SOA | `6011/000` | Step 3 — Hoya's plain default |
 | Hoya credit note, desc "GOODS RETURNED" | `VTLO10010457` | CN | `6021/000` | Step 2 — keyword beats Hoya's default |
+| Hoya credit note `CH25006435`, no description text | `VTLO10010457` | CN | `6021/000` | Step 1C — invoice-number-prefix override; no "GOODS RETURNED" text exists for Step 2 to catch here |
 | ILT credit note, desc "PROMPT PAYMENT DISCOUNT" | `4000/I01` | CN | `6025/000` | Step 2 — keyword beats ILT's default |
 | Focus Point HQ invoice, desc "PURCHASES" | `FV100001` | INVOICE | `6010/000` | Step 3 — FV100001's plain default |
 | Focus Point HQ credit note, desc "GOODS RETURNED" | `FV100001` | CN | `6020/000` | Step 1 — vendor+category rule, more specific than the plain default |
@@ -238,21 +272,30 @@ worth knowing how that step works too:
    sub-locations *within* the same outlet can't be told apart from the extracted
    description (e.g. F5063's two electricity meters), don't guess: leave it
    unmatched so it falls to review instead.
-5. **Doc Category and Outlet can never stand alone** — the API rejects either
-   (400 error) if Vendor Override is empty. They only make sense as a narrower
-   version of a vendor rule, and currently a single rule can only be narrowed by
-   one of the two (not both at once).
-6. **One vendor can have at most one "default" rule** (Doc Category and Outlet both
-   blank) — trying to add a second default for the same vendor is rejected (409
-   error). It *can* have several Doc-Category-narrowed and/or Outlet-narrowed rules
-   on top of that default, one per category/outlet, each distinct from the others.
-7. **Bulk upload (.xlsx)** accepts optional `documentCategory` and `outletOverride`
-   columns, same rules as above — both only valid alongside a `vendorCodeOverride`
-   value in the same row.
-8. **Order only matters for Keyword rules.** If two keyword rules could both match
+5. **A vendor whose invoice/reference-number convention alone signals what a row
+   is** → set **both Vendor Override and Invoice Prefix**. Example: Malaysian Hoya
+   Lens's `CH`-prefixed credit notes → `6021/000`, even though the statement gives
+   those rows no description text at all for a keyword rule to catch. Only add this
+   after confirming the prefix means one consistent thing across **multiple real
+   ledger periods**, not just one statement — a prefix that covers more than one
+   real meaning (see ILT's `CN` prefix, deliberately *not* given a rule — §4, Step
+   1C) will be wrong some of the time.
+6. **Doc Category, Outlet, and Invoice Prefix can never stand alone** — the API
+   rejects any of them (400 error) if Vendor Override is empty. They only make
+   sense as a narrower version of a vendor rule, and currently a single rule can
+   only be narrowed by *one* of the three (not more than one at once).
+7. **One vendor can have at most one "default" rule** (Doc Category, Outlet, and
+   Invoice Prefix all blank) — trying to add a second default for the same vendor
+   is rejected (409 error). It *can* have several Doc-Category-narrowed,
+   Outlet-narrowed, and/or Invoice-Prefix-narrowed rules on top of that default,
+   one per category/outlet/prefix, each distinct from the others.
+8. **Bulk upload (.xlsx)** accepts optional `documentCategory`, `outletOverride`,
+   and `invoiceNumberPrefixOverride` columns, same rules as above — all three only
+   valid alongside a `vendorCodeOverride` value in the same row.
+9. **Order only matters for Keyword rules.** If two keyword rules could both match
    the same description, put the more specific one higher in the list. Reordering
-   Vendor-Override-only rows (with or without a Doc Category/Outlet) has no effect
-   on anything — those are matched by lookup, not by scanning in order.
+   Vendor-Override-only rows (with or without a Doc Category/Outlet/Invoice Prefix)
+   has no effect on anything — those are matched by lookup, not by scanning in order.
 
 ---
 
@@ -333,3 +376,24 @@ worth knowing how that step works too:
     `OTHERS` creditor type in `seed.ts`, matching the official `VendorCode.pdf` —
     was previously mismatched. Doesn't affect GL matching itself, affects
     Trade/Non-Trade creditor reporting.
+11. **Added invoice-number-prefix matching** (Step 1C) — confirmed real miscoding:
+    Malaysian Hoya Lens's `CH`-prefixed credit notes (goods returns) had no
+    description text on the statement for Step 2's keyword rule to catch, so they
+    fell through to Hoya's plain default (`6011/000`) instead of `6021/000`
+    (Purchases Returned). `assignGLCode()` now also takes `invoiceNumber` as a
+    parameter (`runner.ts` passes `tx.invoiceNumber` through). First shipped as a
+    hardcoded lookup (`invoicePrefixOverrides.ts`) verified against the real
+    Standard Ledger across three separate months, then — same day, once it was
+    clear an admin couldn't see or manage a code-only rule — replaced with a real
+    `ChartOfAccount.invoiceNumberPrefixOverride` column (item 12), the same
+    end-to-end treatment Outlet got in item 7. `invoicePrefixOverrides.ts` no
+    longer exists; the Hoya `CH` rule is real seeded data (`seed.ts`).
+12. **`invoiceNumberPrefixOverride` wired end-to-end as real `ChartOfAccount` data**
+    — schema column, `assignGLCode()` Step 1C reading it (replacing the Step 11
+    hardcoded lookup), `POST`/`PUT`/bulk-upload validation and duplicate-detection
+    in `chartOfAccounts.ts` (same "only with Vendor Override, one default per
+    vendor+outlet+prefix combo" shape as Doc Category/Outlet), a new Invoice
+    Prefix column on `GLCodes.jsx`, and a new `invoice_prefix_override`
+    `GLMatchMethod` enum value (Prisma schema + shared types) so these matches are
+    distinguishable from real description-keyword matches in `Transaction`
+    records.

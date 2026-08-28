@@ -42,6 +42,7 @@ enum DocumentCategory {
 enum GLMatchMethod {
   vendor_override
   keyword
+  invoice_prefix_override
   fallback
   manual
   payment_skip
@@ -124,6 +125,14 @@ model ChartOfAccount {
   // category" (the original, still-supported shape of a vendor override rule).
   documentCategoryOverride DocumentCategory?
   outletOverride           String?
+  // Narrows a vendorCodeOverride rule to only apply when the transaction's
+  // invoiceNumber starts with this prefix (case-insensitive), e.g. vendor
+  // VTLO10010457 (Malaysian Hoya Lens) + "CH" -> 6021/000, for credit notes
+  // whose reference-number convention alone signals a return even when the
+  // statement gives no description text for keyword matching (Step 2) to
+  // catch. Same "one narrowing dimension at a time" convention as
+  // documentCategoryOverride/outletOverride — see glMapper.ts Step 1C.
+  invoiceNumberPrefixOverride String?
   sortOrder                Int               @default(0)
 
   client Client @relation(fields: [clientId], references: [id])
