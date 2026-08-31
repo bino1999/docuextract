@@ -35,7 +35,6 @@ export interface RawRow {
   companyName: string;
   outletCode: string;
   documentCategory: DocumentCategory;
-  documentType: string;
   documentDescription: string;
   invoiceNumber?: string;
   cnNumber?: string;

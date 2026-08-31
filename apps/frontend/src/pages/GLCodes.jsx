@@ -44,12 +44,12 @@ function toPayload(form) {
 }
 
 // Doc Category / Outlet / Invoice Prefix overrides only take effect paired
-// with a Vendor Code Override (see the priority-order copy in the page
-// header) — without one they can never match anything, so block saving a
-// rule shaped that way.
+// with a Vendor Code (see the priority-order copy in the page header) —
+// without one they can never match anything, so block saving a rule shaped
+// that way.
 function validationError(form) {
   if (!form.vendorCodeOverride.trim() && (form.documentCategoryOverride || form.outletOverride.trim() || form.invoiceNumberPrefixOverride.trim())) {
-    return 'Doc Category, Outlet, and Invoice Prefix overrides only apply together with a Vendor Code Override — add one, or clear Doc Category/Outlet/Invoice Prefix.'
+    return 'Doc Category, Outlet, and Invoice Prefix overrides only apply together with a Vendor Code — add one, or clear Doc Category/Outlet/Invoice Prefix.'
   }
   return null
 }
@@ -209,14 +209,14 @@ export default function GLCodes() {
           <h1 className="text-2xl font-medium text-white">Account Codes</h1>
           <p className="text-white/40 text-sm mt-1">Chart-of-account rules, checked most-specific first:</p>
           <ol className="text-white/40 text-xs mt-2 space-y-1 list-decimal list-inside max-w-2xl">
-            <li><span className="text-white/60">Vendor Override + Doc Category</span> — applies only to that vendor's SOA/INVOICE/CN/PAYMENT rows</li>
-            <li><span className="text-white/60">Vendor Override + Outlet</span> — applies only to that vendor's rows from one outlet (e.g. F5063 vs F5080); use this when the same vendor needs a different code per location, such as a utility billed per-meter</li>
-            <li><span className="text-white/60">Vendor Override + Invoice Prefix</span> — applies only when that vendor's invoice/reference number starts with a given prefix (e.g. Hoya's "CH..." credit notes are always returns); use this when the numbering convention itself signals what a row is, even with no description text to match on</li>
-            <li><span className="text-white/60">Keywords</span> — scans the transaction description; first matching rule top-to-bottom wins, and beats a plain Vendor Override</li>
-            <li><span className="text-white/60">Vendor Override alone</span> — that vendor's fallback, used only when nothing more specific matched</li>
+            <li><span className="text-white/60">Vendor + Doc Category</span> — applies only to that vendor's SOA/INVOICE/CN/PAYMENT rows</li>
+            <li><span className="text-white/60">Vendor + Outlet</span> — applies only to that vendor's rows from one outlet (e.g. F5063 vs F5080); use this when the same vendor needs a different code per location, such as a utility billed per-meter</li>
+            <li><span className="text-white/60">Vendor + Invoice Prefix</span> — applies only when that vendor's invoice/reference number starts with a given prefix (e.g. Hoya's "CH..." credit notes are always returns); use this when the numbering convention itself signals what a row is, even with no description text to match on</li>
+            <li><span className="text-white/60">Keywords</span> — scans the transaction description; first matching rule top-to-bottom wins, and beats a plain Vendor rule</li>
+            <li><span className="text-white/60">Vendor alone</span> — that vendor's fallback, used only when nothing more specific matched</li>
           </ol>
           <p className="text-white/30 text-xs mt-2">
-            Row order (▲▼) only affects Keyword rules — reordering a Vendor Override rule has no effect on matching.
+            Row order (▲▼) only affects Keyword rules — reordering a Vendor rule has no effect on matching.
           </p>
         </div>
         {isAdmin && (
@@ -282,7 +282,7 @@ export default function GLCodes() {
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label htmlFor="gl-label" className="block text-xs text-white/40 mb-1">Account Description</label>
+            <label htmlFor="gl-label" className="block text-xs text-white/40 mb-1">Account Label</label>
             <input id="gl-label" required value={addForm.glLabel} onChange={(e) => setAddForm({ ...addForm, glLabel: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
@@ -292,12 +292,12 @@ export default function GLCodes() {
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label htmlFor="gl-vendor-override" className="block text-xs text-white/40 mb-1">Vendor Code Override</label>
+            <label htmlFor="gl-vendor-override" className="block text-xs text-white/40 mb-1">Vendor Code</label>
             <input id="gl-vendor-override" value={addForm.vendorCodeOverride} onChange={(e) => setAddForm({ ...addForm, vendorCodeOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label htmlFor="gl-doc-category" className="block text-xs text-white/40 mb-1">Doc Category (needs Vendor Override)</label>
+            <label htmlFor="gl-doc-category" className="block text-xs text-white/40 mb-1">Doc Category (needs Vendor)</label>
             <select id="gl-doc-category" value={addForm.documentCategoryOverride} onChange={(e) => setAddForm({ ...addForm, documentCategoryOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
               <option value="">Any (vendor default)</option>
@@ -305,12 +305,12 @@ export default function GLCodes() {
             </select>
           </div>
           <div>
-            <label htmlFor="gl-outlet" className="block text-xs text-white/40 mb-1">Outlet (needs Vendor Override)</label>
+            <label htmlFor="gl-outlet" className="block text-xs text-white/40 mb-1">Outlet (needs Vendor)</label>
             <input id="gl-outlet" placeholder="e.g. F5063" value={addForm.outletOverride} onChange={(e) => setAddForm({ ...addForm, outletOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label htmlFor="gl-invoice-prefix" className="block text-xs text-white/40 mb-1">Invoice Prefix (needs Vendor Override)</label>
+            <label htmlFor="gl-invoice-prefix" className="block text-xs text-white/40 mb-1">Invoice Prefix (needs Vendor)</label>
             <input id="gl-invoice-prefix" placeholder="e.g. CH" value={addForm.invoiceNumberPrefixOverride} onChange={(e) => setAddForm({ ...addForm, invoiceNumberPrefixOverride: e.target.value })}
               className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
           </div>
@@ -346,18 +346,17 @@ export default function GLCodes() {
         </div>
       ) : (
         <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100vh-13rem)]">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-surface-border bg-surface-raised/40">
+                <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
                   {isAdmin && <th className="text-left text-white/40 font-normal px-4 py-4 w-16">Order</th>}
-                  <th className="text-left text-white/40 font-normal px-6 py-4">Account Code</th>
-                  <th className="text-left text-white/40 font-normal px-6 py-4">Label</th>
-                  <th className="text-left text-white/40 font-normal px-6 py-4">Keywords</th>
-                  <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Override</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Doc Category</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">Vendor</th>
+                  <th className="text-left text-white/40 font-normal px-6 py-4">documentDescription</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Outlet</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Invoice Prefix</th>
+                  <th className="text-left text-accent font-medium px-6 py-4 bg-accent/10 border-l-2 border-accent/30">Match Result</th>
                   {isAdmin && <th className="text-right text-white/40 font-normal px-6 py-4">Actions</th>}
                 </tr>
               </thead>
@@ -386,27 +385,19 @@ export default function GLCodes() {
                     {editingId === rule.id ? (
                       <>
                         <td className="px-6 py-3">
-                          <input aria-label="Account code" value={editForm.glCode} onChange={(e) => setEditForm({ ...editForm, glCode: e.target.value })}
-                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
-                        </td>
-                        <td className="px-6 py-3">
-                          <input aria-label="Account description" value={editForm.glLabel} onChange={(e) => setEditForm({ ...editForm, glLabel: e.target.value })}
-                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
-                        </td>
-                        <td className="px-6 py-3">
-                          <input aria-label="Keywords" value={editForm.keywords} onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
-                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
-                        </td>
-                        <td className="px-6 py-3">
-                          <input aria-label="Vendor code override" value={editForm.vendorCodeOverride} onChange={(e) => setEditForm({ ...editForm, vendorCodeOverride: e.target.value })}
-                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
-                        </td>
-                        <td className="px-6 py-3">
                           <select aria-label="Doc category override" value={editForm.documentCategoryOverride} onChange={(e) => setEditForm({ ...editForm, documentCategoryOverride: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent">
                             <option value="">Any</option>
                             {DOCUMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                           </select>
+                        </td>
+                        <td className="px-6 py-3">
+                          <input aria-label="Vendor code" value={editForm.vendorCodeOverride} onChange={(e) => setEditForm({ ...editForm, vendorCodeOverride: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                        </td>
+                        <td className="px-6 py-3">
+                          <input aria-label="documentDescription keywords" value={editForm.keywords} onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
                         <td className="px-6 py-3">
                           <input aria-label="Outlet override" value={editForm.outletOverride} onChange={(e) => setEditForm({ ...editForm, outletOverride: e.target.value })}
@@ -416,6 +407,12 @@ export default function GLCodes() {
                           <input aria-label="Invoice prefix override" value={editForm.invoiceNumberPrefixOverride} onChange={(e) => setEditForm({ ...editForm, invoiceNumberPrefixOverride: e.target.value })}
                             className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
                         </td>
+                        <td className="px-6 py-3 bg-accent/5 border-l-2 border-accent/30 space-y-1">
+                          <input aria-label="Account code" placeholder="Account Code" value={editForm.glCode} onChange={(e) => setEditForm({ ...editForm, glCode: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                          <input aria-label="Account label" placeholder="Account Label" value={editForm.glLabel} onChange={(e) => setEditForm({ ...editForm, glLabel: e.target.value })}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                        </td>
                         <td className="px-6 py-3 text-right space-x-3">
                           <button disabled={saving} onClick={() => handleSaveEdit(rule.id)} className="text-xs text-accent hover:text-accent/80 font-medium">Save</button>
                           <button onClick={() => setEditingId(null)} className="text-xs text-white/40 hover:text-white">Cancel</button>
@@ -423,13 +420,15 @@ export default function GLCodes() {
                       </>
                     ) : (
                       <>
-                        <td className="px-6 py-4 font-mono text-xs text-white/70">{rule.glCode}</td>
-                        <td className="px-6 py-4 text-white/70">{rule.glLabel}</td>
-                        <td className="px-6 py-4 text-xs text-white/40 truncate max-w-xs">{(rule.keywords ?? []).join(', ') || '—'}</td>
-                        <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.vendorCodeOverride || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.documentCategoryOverride || '—'}</td>
+                        <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.vendorCodeOverride || '—'}</td>
+                        <td className="px-6 py-4 text-xs text-white/40 truncate max-w-xs">{(rule.keywords ?? []).join(', ') || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.outletOverride || '—'}</td>
                         <td className="px-6 py-4 font-mono text-xs text-white/40">{rule.invoiceNumberPrefixOverride || '—'}</td>
+                        <td className="px-6 py-4 bg-accent/5 border-l-2 border-accent/30">
+                          <div className="font-mono text-xs text-white font-medium">{rule.glCode}</div>
+                          <div className="text-white/50 text-xs mt-0.5">{rule.glLabel}</div>
+                        </td>
                         {isAdmin && (
                           <td className="px-6 py-4 text-right space-x-3">
                             <button onClick={() => startEdit(rule)} className="text-xs text-white/50 hover:text-white font-medium">Edit</button>

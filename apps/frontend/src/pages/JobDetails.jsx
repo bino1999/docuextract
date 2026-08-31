@@ -58,7 +58,6 @@ function initialEdit(r) {
     glLabel:             r.glLabel             ?? '',
     date:                r.date ? r.date.slice(0, 10) : '',
     documentDescription: r.documentDescription ?? '',
-    documentType:        r.documentType        ?? '',
     documentCategory:    r.documentCategory    ?? '',
     invoiceNumber:       r.invoiceNumber       ?? '',
     cnNumber:            r.cnNumber            ?? '',
@@ -228,7 +227,6 @@ function AddRecordModal({ defaultPageNumber, vendorOptions, vendorOptionsLoading
     documentCategory: 'INVOICE',
     documentDescription: '',
     vendorNameRaw: '',
-    documentType: '',
     invoiceNumber: '',
     cnNumber: '',
     debit: '',
@@ -331,10 +329,6 @@ function AddRecordModal({ defaultPageNumber, vendorOptions, vendorOptionsLoading
           <div>
             <label className={labelClass}>CN #</label>
             <input className={inputClass} value={form.cnNumber} onChange={(e) => set('cnNumber', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Doc Type</label>
-            <input className={inputClass} value={form.documentType} onChange={(e) => set('documentType', e.target.value)} placeholder="TAX INVOICE" />
           </div>
           <div className="col-span-2">
             <label className={labelClass}>Description *</label>
@@ -654,7 +648,6 @@ export default function JobDetails() {
         [
           r.documentDescription,
           r.documentCategory,
-          r.documentType,
           r.vendorNameRaw,
           r.vendorNameMatched,
           r.vendorCode,
@@ -864,7 +857,6 @@ export default function JobDetails() {
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Date</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Invoice #</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">CN #</th>
-                  <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Doc Type</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 min-w-[200px]">Description</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Vendor Code</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 min-w-[140px]">Vendor Name</th>
@@ -943,13 +935,6 @@ export default function JobDetails() {
                     {/* CN Number */}
                     <td className="px-4 py-3 font-mono text-white/50 whitespace-nowrap">
                       {cell('cnNumber', row.cnNumber ?? '—', { placeholder: 'CN-001' })}
-                    </td>
-
-                    {/* Document Type */}
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {cell('documentType', row.documentType
-                        ? <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-surface-raised text-white/50">{row.documentType}</span>
-                        : '—', { placeholder: 'TAX INVOICE' })}
                     </td>
 
                     {/* Document Description */}

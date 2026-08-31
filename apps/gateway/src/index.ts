@@ -116,7 +116,6 @@ const start = async () => {
       debit: { type: ['string', 'null'] },
       credit: { type: ['string', 'null'] },
       documentCategory: { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
-      documentType: { type: ['string', 'null'] },
       vendorNameRaw: { type: 'string' },
       vendorCode: { type: ['string', 'null'] },
       vendorNameMatched: { type: ['string', 'null'] },

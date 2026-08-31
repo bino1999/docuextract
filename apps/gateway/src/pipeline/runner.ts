@@ -163,7 +163,6 @@ async function runExtraction(
           debit: row.debit ?? null,
           credit: row.credit ?? null,
           documentCategory: row.documentCategory,
-          documentType: row.documentType,
           vendorNameRaw: row.vendorNameRaw,
           vendorCode: null,
           vendorNameMatched: null,

@@ -256,10 +256,10 @@ export default function Vendors() {
         </div>
       ) : (
         <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100vh-13rem)]">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-surface-border bg-surface-raised/40">
+                <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Code</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Name</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Type</th>

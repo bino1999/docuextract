@@ -178,7 +178,6 @@ model Transaction {
   debit               Decimal?          @db.Decimal(10, 2)
   credit              Decimal?          @db.Decimal(10, 2)
   documentCategory    DocumentCategory
-  documentType        String?
   vendorNameRaw       String
   vendorCode          String?
   vendorNameMatched   String?

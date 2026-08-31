@@ -212,6 +212,11 @@ async function seed() {
     { glCode: '9C09/000', glLabel: 'Transportation & Courier', keywords: [], vendorCodeOverride: '4000/N01' }, // Nationwide Express
     // ── Merchant / EZY Payment charges ─────────────────────────────────────────
     { glCode: '9D06/004', glLabel: 'Ezy Payment Merchant Charges', keywords: ['EZY PAYMENT', 'EZY PMT', 'MERCHANT CHARGE'] },
+    // Pine Payment Solutions had no rule at all — confirmed real gap: the real
+    // Standard Ledger shows its "PINE LABS CHARGES" postings (e.g. ref
+    // 24012526113719, RM36.00, Jul 2025) going to 9D06/003, matched on both
+    // sides of the double entry, but nothing pointed transactions there.
+    { glCode: '9D06/003', glLabel: 'Pine Labs Charges', keywords: [], vendorCodeOverride: '4001/P01' }, // Pine Payment Solutions
     // ── Professional fees — vendor overrides (more precise than keywords) ─────
     { glCode: '9D11/000', glLabel: 'Accounting Fee', keywords: [], vendorCodeOverride: '4001/R01' },    // Reliant Management
     { glCode: '9D14/000', glLabel: 'Tax Agent Fee',  keywords: [], vendorCodeOverride: '4001/R02' },    // Reliant Tax

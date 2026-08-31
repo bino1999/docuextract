@@ -11,7 +11,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'SALES',
     invoiceNumber: '107000467547',
     date: '2025-12-12',
@@ -25,7 +24,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'PAYMENT',
-    documentType: 'PAYMENT',
     documentDescription: "INV : NOV'25",
     invoiceNumber: 'OR00026066',
     date: '2025-12-17',
@@ -39,7 +37,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'SALES',
     invoiceNumber: '01061190',
     date: '2025-12-11',
@@ -52,7 +49,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'SALES',
     invoiceNumber: '01062834',
     date: '2025-12-08',
@@ -65,7 +61,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'SALES',
     invoiceNumber: '01067970',
     date: '2025-12-27',
@@ -78,7 +73,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'SALES',
     invoiceNumber: '01068322',
     date: '2025-12-29',
@@ -91,7 +85,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'PROGRESSIVE LENS SUPPLY',
     invoiceNumber: 'INV-2025-8821',
     date: '2025-12-05',
@@ -105,7 +98,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'SOA',
-    documentType: 'SOA',
     documentDescription: 'FRAME SUPPLY DEC',
     invoiceNumber: 'INV-2025-9042',
     date: '2025-12-14',
@@ -118,7 +110,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'PAYMENT',
-    documentType: 'PAYMENT',
     documentDescription: 'PAYMENT NOV BALANCE',
     invoiceNumber: 'OR-2025-0447',
     date: '2025-12-20',
@@ -131,7 +122,6 @@ export const MOCK_EXTRACTION_ROWS: MockRow[] = [
   {
     companyName: 'MCT VISION SDN BHD',
     documentCategory: 'PAYMENT',
-    documentType: 'PAYMENT',
     documentDescription: 'PAYMENT DEC ADJUSTMENT',
     invoiceNumber: 'OR00027001',
     date: '2025-12-22',

@@ -17,7 +17,6 @@ interface ReviewBody {
   // All other editable fields
   date?: string;
   documentDescription?: string;
-  documentType?: string;
   documentCategory?: string;
   invoiceNumber?: string;
   cnNumber?: string;
@@ -56,7 +55,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
             glLabel:             { type: 'string' },
             date:                { type: 'string' },
             documentDescription: { type: 'string' },
-            documentType:        { type: 'string' },
             documentCategory:    { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
             invoiceNumber:       { type: 'string' },
             cnNumber:            { type: 'string' },
@@ -126,7 +124,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
           // Document fields
           ...(body.date !== undefined                && { date: new Date(body.date) }),
           ...(body.documentDescription !== undefined && { documentDescription: body.documentDescription }),
-          ...(body.documentType !== undefined        && { documentType: body.documentType }),
           ...(body.documentCategory !== undefined    && { documentCategory: body.documentCategory as any }),
           ...(body.invoiceNumber !== undefined       && { invoiceNumber: body.invoiceNumber }),
           ...(body.cnNumber !== undefined            && { cnNumber: body.cnNumber }),
@@ -245,7 +242,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
             glLabel:             { type: 'string' },
             date:                { type: 'string' },
             documentDescription: { type: 'string' },
-            documentType:        { type: 'string' },
             documentCategory:    { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
             invoiceNumber:       { type: 'string' },
             cnNumber:            { type: 'string' },
@@ -283,7 +279,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
           ...(body.glLabel !== undefined             && { glLabel: body.glLabel }),
           ...(body.date !== undefined                && { date: new Date(body.date) }),
           ...(body.documentDescription !== undefined && { documentDescription: body.documentDescription }),
-          ...(body.documentType !== undefined        && { documentType: body.documentType }),
           ...(body.documentCategory !== undefined    && { documentCategory: body.documentCategory as any }),
           ...(body.invoiceNumber !== undefined       && { invoiceNumber: body.invoiceNumber }),
           ...(body.cnNumber !== undefined            && { cnNumber: body.cnNumber }),
@@ -333,7 +328,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
             documentDescription: { type: 'string' },
             documentCategory:    { type: 'string', enum: ['SOA', 'INVOICE', 'CN', 'PAYMENT'] },
             vendorNameRaw:       { type: 'string' },
-            documentType:        { type: 'string' },
             invoiceNumber:       { type: 'string' },
             cnNumber:            { type: 'string' },
             debit:               { type: ['string', 'null'] },
@@ -362,7 +356,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
         documentDescription: string;
         documentCategory: string;
         vendorNameRaw: string;
-        documentType?: string;
         invoiceNumber?: string;
         cnNumber?: string;
         debit?: string | null;
@@ -396,7 +389,6 @@ export async function reviewRoutes(fastify: FastifyInstance) {
           documentDescription: body.documentDescription,
           documentCategory: body.documentCategory as any,
           vendorNameRaw: body.vendorNameRaw,
-          documentType: body.documentType,
           invoiceNumber: body.invoiceNumber,
           cnNumber: body.cnNumber,
           debit: body.debit?.trim() || null,

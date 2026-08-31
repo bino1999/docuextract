@@ -154,7 +154,6 @@ export async function extractFromPDF(
       companyName,
       outletCode,
       documentCategory: row.documentCategory as DocumentCategory,
-      documentType: row.documentCategory,
       documentDescription: row.documentDescription,
       invoiceNumber: row.invoiceNumber,
       cnNumber: row.cnNumber,
