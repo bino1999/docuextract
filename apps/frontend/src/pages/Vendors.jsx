@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -10,6 +10,8 @@ import {
   bulkUploadVendors,
 } from '../lib/api'
 import ConfirmModal from '../components/ConfirmModal'
+
+const ROWS_PER_PAGE = 15
 
 const emptyForm = { vendorCode: '', vendorName: '', creditorType: 'TRADE', aliases: '' }
 
@@ -48,6 +50,7 @@ export default function Vendors() {
   const [uploadResult, setUploadResult] = useState(null)
   const [confirmDeleteVendor, setConfirmDeleteVendor] = useState(null)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
 
   const { data: vendors = [], isLoading } = useQuery({
     queryKey: ['vendors', clientId],
@@ -63,6 +66,18 @@ export default function Vendors() {
       (v.aliases ?? []).some((a) => a.toLowerCase().includes(term))
     )
   }, [vendors, search])
+
+  const pageCount = Math.max(1, Math.ceil(filteredVendors.length / ROWS_PER_PAGE))
+  const safePage = Math.min(page, pageCount)
+  const pagedVendors = useMemo(
+    () => filteredVendors.slice((safePage - 1) * ROWS_PER_PAGE, safePage * ROWS_PER_PAGE),
+    [filteredVendors, safePage],
+  )
+
+  // Jump back to page 1 on a new search, and pull the page back in range if
+  // rows were deleted out from under it.
+  useEffect(() => { setPage(1) }, [search])
+  useEffect(() => { if (page > pageCount) setPage(pageCount) }, [page, pageCount])
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['vendors', clientId] })
@@ -268,7 +283,7 @@ export default function Vendors() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {filteredVendors.map((vendor) => (
+                {pagedVendors.map((vendor) => (
                   <tr key={vendor.id} className="hover:bg-surface-raised/20 transition-colors">
                     {editingId === vendor.id ? (
                       <>
@@ -321,6 +336,30 @@ export default function Vendors() {
               <p className="text-center text-white/30 text-sm py-12">No vendors match "{search}"</p>
             )}
           </div>
+          {filteredVendors.length > ROWS_PER_PAGE && (
+            <div className="flex items-center justify-between border-t border-surface-border px-4 py-3 text-xs text-white/50">
+              <span>
+                Showing {(safePage - 1) * ROWS_PER_PAGE + 1}–{Math.min(safePage * ROWS_PER_PAGE, filteredVendors.length)} of {filteredVendors.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage === 1}
+                  className="px-2 py-1 rounded border border-surface-border hover:border-accent/50 disabled:opacity-30 disabled:hover:border-surface-border transition-colors"
+                >
+                  Prev
+                </button>
+                <span className="px-2">Page {safePage} / {pageCount}</span>
+                <button
+                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                  disabled={safePage === pageCount}
+                  className="px-2 py-1 rounded border border-surface-border hover:border-accent/50 disabled:opacity-30 disabled:hover:border-surface-border transition-colors"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

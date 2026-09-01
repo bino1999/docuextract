@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -9,10 +9,16 @@ import {
   deleteGLCode,
   reorderGLCodes,
   bulkUploadGLCodes,
+  getVendors,
 } from '../lib/api'
 import ConfirmModal from '../components/ConfirmModal'
+import GLCodeHelpModal from '../components/GLCodeHelpModal'
+import VendorQuickAddModal from '../components/VendorQuickAddModal'
+import VendorCombobox from '../components/VendorCombobox'
 
 const DOCUMENT_CATEGORIES = ['SOA', 'INVOICE', 'CN', 'PAYMENT']
+
+const ROWS_PER_PAGE = 15
 
 const emptyForm = { glCode: '', glLabel: '', keywords: '', vendorCodeOverride: '', documentCategoryOverride: '', outletOverride: '', invoiceNumberPrefixOverride: '' }
 
@@ -85,10 +91,19 @@ export default function GLCodes() {
   const [reordering, setReordering] = useState(false)
   const [confirmDeleteRule, setConfirmDeleteRule] = useState(null)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [showHelp, setShowHelp] = useState(false)
+  // Which form the "add vendor" modal should write its new code back into.
+  const [vendorModalFor, setVendorModalFor] = useState(null) // 'add' | 'edit' | null
 
   const { data: rules = [], isLoading } = useQuery({
     queryKey: ['glCodes', clientId],
     queryFn: () => getGLCodes(clientId),
+  })
+
+  const { data: vendors = [] } = useQuery({
+    queryKey: ['vendors', clientId],
+    queryFn: () => getVendors(clientId),
   })
 
   const filteredRules = useMemo(() => {
@@ -103,8 +118,33 @@ export default function GLCodes() {
     )
   }, [rules, search])
 
+  const pageCount = Math.max(1, Math.ceil(filteredRules.length / ROWS_PER_PAGE))
+  const safePage = Math.min(page, pageCount)
+  const pagedRules = useMemo(
+    () => filteredRules.slice((safePage - 1) * ROWS_PER_PAGE, safePage * ROWS_PER_PAGE),
+    [filteredRules, safePage],
+  )
+
+  // Jump back to page 1 on a new search, and pull the page back in range if
+  // rows were deleted out from under it.
+  useEffect(() => { setPage(1) }, [search])
+  useEffect(() => { if (page > pageCount) setPage(pageCount) }, [page, pageCount])
+
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['glCodes', clientId] })
+  }
+
+  // Called after the quick-add modal creates a vendor: refresh the vendor list
+  // and select the new code in whichever rule form opened the modal.
+  async function handleVendorCreated(vendorCode) {
+    await queryClient.invalidateQueries({ queryKey: ['vendors', clientId] })
+    if (vendorModalFor === 'edit') {
+      setEditForm((f) => ({ ...f, vendorCodeOverride: vendorCode }))
+    } else {
+      setAddForm((f) => ({ ...f, vendorCodeOverride: vendorCode }))
+    }
+    setVendorModalFor(null)
+    toast.success(`Vendor ${vendorCode} added`)
   }
 
   async function handleAdd(e) {
@@ -207,17 +247,16 @@ export default function GLCodes() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-medium text-white">Account Codes</h1>
-          <p className="text-white/40 text-sm mt-1">Chart-of-account rules, checked most-specific first:</p>
-          <ol className="text-white/40 text-xs mt-2 space-y-1 list-decimal list-inside max-w-2xl">
-            <li><span className="text-white/60">Vendor + Doc Category</span> — applies only to that vendor's SOA/INVOICE/CN/PAYMENT rows</li>
-            <li><span className="text-white/60">Vendor + Outlet</span> — applies only to that vendor's rows from one outlet (e.g. F5063 vs F5080); use this when the same vendor needs a different code per location, such as a utility billed per-meter</li>
-            <li><span className="text-white/60">Vendor + Invoice Prefix</span> — applies only when that vendor's invoice/reference number starts with a given prefix (e.g. Hoya's "CH..." credit notes are always returns); use this when the numbering convention itself signals what a row is, even with no description text to match on</li>
-            <li><span className="text-white/60">Keywords</span> — scans the transaction description; first matching rule top-to-bottom wins, and beats a plain Vendor rule</li>
-            <li><span className="text-white/60">Vendor alone</span> — that vendor's fallback, used only when nothing more specific matched</li>
-          </ol>
-          <p className="text-white/30 text-xs mt-2">
-            Row order (▲▼) only affects Keyword rules — reordering a Vendor rule has no effect on matching.
-          </p>
+          <div className="flex items-center gap-3 mt-1">
+            <p className="text-white/40 text-sm">Chart-of-account rules used to code uploaded transactions</p>
+            <button
+              type="button"
+              onClick={() => setShowHelp(true)}
+              className="text-xs font-medium text-accent hover:text-accent/80 underline underline-offset-2"
+            >
+              How matching works
+            </button>
+          </div>
         </div>
         {isAdmin && (
           <div className="flex items-center gap-2">
@@ -293,8 +332,13 @@ export default function GLCodes() {
           </div>
           <div>
             <label htmlFor="gl-vendor-override" className="block text-xs text-white/40 mb-1">Vendor Code</label>
-            <input id="gl-vendor-override" value={addForm.vendorCodeOverride} onChange={(e) => setAddForm({ ...addForm, vendorCodeOverride: e.target.value })}
-              className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent" />
+            <VendorCombobox
+              value={addForm.vendorCodeOverride}
+              onChange={(v) => setAddForm({ ...addForm, vendorCodeOverride: v })}
+              onAddNew={() => setVendorModalFor('add')}
+              vendors={vendors}
+              className="w-full bg-surface-raised border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-accent"
+            />
           </div>
           <div>
             <label htmlFor="gl-doc-category" className="block text-xs text-white/40 mb-1">Doc Category (needs Vendor)</label>
@@ -361,7 +405,7 @@ export default function GLCodes() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {filteredRules.map((rule) => {
+                {pagedRules.map((rule) => {
                   // Reordering only matters for Keyword rules — always compute the
                   // move against the real (unfiltered) list so ▲▼ stay correct
                   // even while a search term is narrowing what's shown.
@@ -392,8 +436,13 @@ export default function GLCodes() {
                           </select>
                         </td>
                         <td className="px-6 py-3">
-                          <input aria-label="Vendor code" value={editForm.vendorCodeOverride} onChange={(e) => setEditForm({ ...editForm, vendorCodeOverride: e.target.value })}
-                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent" />
+                          <VendorCombobox
+                            value={editForm.vendorCodeOverride}
+                            onChange={(v) => setEditForm({ ...editForm, vendorCodeOverride: v })}
+                            onAddNew={() => setVendorModalFor('edit')}
+                            vendors={vendors}
+                            className="w-full bg-surface-raised border border-surface-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-accent"
+                          />
                         </td>
                         <td className="px-6 py-3">
                           <input aria-label="documentDescription keywords" value={editForm.keywords} onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
@@ -449,7 +498,41 @@ export default function GLCodes() {
               <p className="text-center text-white/30 text-sm py-12">No rules match "{search}"</p>
             )}
           </div>
+          {filteredRules.length > ROWS_PER_PAGE && (
+            <div className="flex items-center justify-between border-t border-surface-border px-4 py-3 text-xs text-white/50">
+              <span>
+                Showing {(safePage - 1) * ROWS_PER_PAGE + 1}–{Math.min(safePage * ROWS_PER_PAGE, filteredRules.length)} of {filteredRules.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage === 1}
+                  className="px-2 py-1 rounded border border-surface-border hover:border-accent/50 disabled:opacity-30 disabled:hover:border-surface-border transition-colors"
+                >
+                  Prev
+                </button>
+                <span className="px-2">Page {safePage} / {pageCount}</span>
+                <button
+                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                  disabled={safePage === pageCount}
+                  className="px-2 py-1 rounded border border-surface-border hover:border-accent/50 disabled:opacity-30 disabled:hover:border-surface-border transition-colors"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
+      )}
+
+      {showHelp && <GLCodeHelpModal onClose={() => setShowHelp(false)} />}
+
+      {vendorModalFor && (
+        <VendorQuickAddModal
+          clientId={clientId}
+          onCreated={handleVendorCreated}
+          onClose={() => setVendorModalFor(null)}
+        />
       )}
 
       {confirmDeleteRule && (
