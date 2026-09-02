@@ -83,6 +83,7 @@ export default function AuditLog() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-surface-border bg-surface-raised/40">
+                    <th className="sticky left-0 z-20 bg-surface-raised border-r border-surface-border text-center text-white/40 font-normal px-4 py-4 w-12">#</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">Date / Time</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">User</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">Action</th>
@@ -90,8 +91,11 @@ export default function AuditLog() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-border">
-                  {logs.map((log) => (
+                  {logs.map((log, rowIdx) => (
                     <tr key={log.id} className="hover:bg-surface-raised/20 transition-colors">
+                      <td className="sticky left-0 z-[1] bg-surface-raised border-r border-surface-border text-center font-mono tabular-nums text-xs text-white/30 px-4 py-4">
+                        {rowIdx + 1}
+                      </td>
                       <td className="px-6 py-4 font-mono text-xs text-white/50 whitespace-nowrap">
                         {formatDateTime(log.createdAt)}
                       </td>

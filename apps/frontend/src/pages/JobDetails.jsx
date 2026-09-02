@@ -851,6 +851,7 @@ export default function JobDetails() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
+                  <th className="sticky left-0 z-20 bg-surface-raised border-r border-surface-border text-center text-white/40 font-medium px-3 py-3 w-12">#</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Company</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Outlet Code</th>
                   <th className="text-left text-white/40 font-medium px-4 py-3 whitespace-nowrap">Doc Category</th>
@@ -873,7 +874,7 @@ export default function JobDetails() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {filtered.map(row => {
+                {filtered.map((row, rowIdx) => {
                   const isEditing  = row.status === 'needs_review' || editingIds.has(row.id)
                   const edit       = getEdit(row)
                   const isValid    = isEditValid(edit)
@@ -900,6 +901,11 @@ export default function JobDetails() {
                       isEditing ? 'bg-amber-500/[0.03] hover:bg-amber-500/[0.06]' : 'hover:bg-surface-raised/20'
                     } ${pageNumber === row.pageNumber ? 'bg-accent/[0.06]' : ''}`}
                   >
+
+                    {/* Row number */}
+                    <td className="sticky left-0 z-[1] bg-surface-raised border-r border-surface-border text-center font-mono tabular-nums text-white/30 px-3 py-3">
+                      {rowIdx + 1}
+                    </td>
 
                     {/* Company Name */}
                     <td className="px-4 py-3 text-white/50 whitespace-nowrap">

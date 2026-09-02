@@ -394,6 +394,7 @@ export default function GLCodes() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
+                  <th className="sticky left-0 z-20 bg-surface-raised border-r border-surface-border text-center text-white/40 font-normal px-4 py-4 w-12">#</th>
                   {isAdmin && <th className="text-left text-white/40 font-normal px-4 py-4 w-16">Order</th>}
                   <th className="text-left text-white/40 font-normal px-6 py-4">Doc Category</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor</th>
@@ -405,7 +406,7 @@ export default function GLCodes() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {pagedRules.map((rule) => {
+                {pagedRules.map((rule, rowIdx) => {
                   // Reordering only matters for Keyword rules — always compute the
                   // move against the real (unfiltered) list so ▲▼ stay correct
                   // even while a search term is narrowing what's shown.
@@ -413,6 +414,9 @@ export default function GLCodes() {
                   const orderMatters = (rule.keywords ?? []).length > 0
                   return (
                   <tr key={rule.id} className="hover:bg-surface-raised/20 transition-colors">
+                    <td className="sticky left-0 z-[1] bg-surface-raised border-r border-surface-border text-center font-mono tabular-nums text-xs text-white/30 px-4 py-4">
+                      {(safePage - 1) * ROWS_PER_PAGE + rowIdx + 1}
+                    </td>
                     {isAdmin && (
                       <td className="px-4 py-3">
                         <div

@@ -275,6 +275,7 @@ export default function Vendors() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-border bg-surface-raised sticky top-0 z-10">
+                  <th className="sticky left-0 z-20 bg-surface-raised border-r border-surface-border text-center text-white/40 font-normal px-4 py-4 w-12">#</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Code</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Vendor Name</th>
                   <th className="text-left text-white/40 font-normal px-6 py-4">Type</th>
@@ -283,8 +284,11 @@ export default function Vendors() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {pagedVendors.map((vendor) => (
+                {pagedVendors.map((vendor, rowIdx) => (
                   <tr key={vendor.id} className="hover:bg-surface-raised/20 transition-colors">
+                    <td className="sticky left-0 z-[1] bg-surface-raised border-r border-surface-border text-center font-mono tabular-nums text-xs text-white/30 px-4 py-4">
+                      {(safePage - 1) * ROWS_PER_PAGE + rowIdx + 1}
+                    </td>
                     {editingId === vendor.id ? (
                       <>
                         <td className="px-6 py-3">

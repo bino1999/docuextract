@@ -197,6 +197,7 @@ export default function Dashboard() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-surface-border bg-surface-raised/40">
+                    <th className="sticky left-0 z-20 bg-surface-raised border-r border-surface-border text-center text-white/40 font-normal px-4 py-4 w-12">#</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">File Name</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">Submitted</th>
                     <th className="text-left text-white/40 font-normal px-6 py-4">Status</th>
@@ -205,11 +206,14 @@ export default function Dashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-border">
-                  {jobs.map((job) => (
+                  {jobs.map((job, rowIdx) => (
                     <tr
                       key={job.id}
                       className="hover:bg-surface-raised/30 transition-colors"
                     >
+                      <td className="sticky left-0 z-[1] bg-surface-raised border-r border-surface-border text-center font-mono tabular-nums text-xs text-white/30 px-4 py-4">
+                        {rowIdx + 1}
+                      </td>
                       <td className="px-6 py-4 font-mono text-xs text-white/70 truncate max-w-xs">
                         {job.originalFilename}
                       </td>
