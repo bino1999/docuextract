@@ -70,15 +70,17 @@ pnpm --filter @docuextract/db run db:seed      # run packages/db/src/seed.ts (se
 ```
 
 Gateway env vars live in `apps/gateway/.env` (see `.env.example` for the full list: `DATABASE_URL`/
-`DIRECT_URL` for Neon Postgres, `LLAMA_CLOUD_API_KEY`, `JWT_SECRET` — the gateway refuses to boot
+`DIRECT_URL` for Supabase Postgres, `LLAMA_CLOUD_API_KEY`, `JWT_SECRET` — the gateway refuses to boot
 without it, `UPLOAD_DIR`, `CORS_ORIGIN`). Set `MOCK_EXTRACTION=true` to bypass LlamaCloud and use
 fixture data from `apps/gateway/src/pipeline/llamaExtractMock.ts` — useful for local dev without
 burning LlamaCloud credits/needing an API key.
 
 Swagger UI is served at `/docs` when the gateway is running.
 
-Docker: single-stage `Dockerfile` at repo root builds the frontend, generates the Prisma client,
-and runs the gateway (which serves the built SPA) — one container for the whole app.
+Deploy model: no containers. The gateway builds the frontend, generates the Prisma client, and
+runs as a single long-lived Node process that also serves the built SPA (`FRONTEND_DIST_DIR` /
+the `../../frontend/dist` default in `src/index.ts`). Exactly one gateway instance — the
+in-process FIFO queue (`pipeline/runner.ts`) and `recoverStuckJobs()` on boot assume no peers.
 
 ## Architecture: the extraction → enrichment → review pipeline
 

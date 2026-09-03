@@ -1,0 +1,32 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Netlify build config — deploys ONLY the frontend SPA (apps/frontend).
+#
+# The API (apps/gateway) is NOT on Netlify. It runs on your own server.
+# The browser talks to it directly using the VITE_API_URL build variable, set in
+# the Netlify UI:  Site configuration → Environment variables
+#     VITE_API_URL = https://api.your-domain.com/api      ← note the /api suffix
+#
+# Deploy branch: Production  (Site configuration → Build & deploy → Branches)
+# ─────────────────────────────────────────────────────────────────────────────
+
+[build]
+  # Repo root is the build context. Netlify auto-detects pnpm from pnpm-lock.yaml
+  # and installs the workspace, then we build just the frontend package.
+  command = "pnpm --filter frontend build"
+  publish = "apps/frontend/dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# SPA fallback: the app uses React Router <BrowserRouter>, so deep links and
+# hard refreshes (/clients/:id/dashboard, /audit-log, …) must all serve index.html.
+[[redirects]]
+  from   = "/*"
+  to     = "/index.html"
+  status = 200
+
+# Vite fingerprints every file in /assets — safe to cache forever.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
