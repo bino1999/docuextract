@@ -1,12 +1,12 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Netlify build config — deploys ONLY the frontend SPA (apps/frontend).
 #
-# The API (apps/gateway) is NOT on Netlify. It runs on your own server.
-# The browser talks to it directly using the VITE_API_URL build variable, set in
-# the Netlify UI:  Site configuration → Environment variables
-#     VITE_API_URL = https://api.your-domain.com/api      ← note the /api suffix
+# The API (apps/gateway) is NOT on Netlify. It runs on your own server, exposed
+# via a Tailscale Funnel. The browser talks to it directly using the VITE_API_URL
+# build variable, set in the Netlify UI: Site configuration → Environment variables
+#     VITE_API_URL = https://mohan-dev.taila51659.ts.net/api   ← note the /api suffix
 #
-# Deploy branch: Production  (Site configuration → Build & deploy → Branches)
+# Deploy branch: main  (Site configuration → Build & deploy → Branches)
 # ─────────────────────────────────────────────────────────────────────────────
 
 [build]
@@ -16,7 +16,11 @@
   publish = "apps/frontend/dist"
 
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
+  # VITE_API_URL is inlined into the JS bundle at build time (that's intended —
+  # it's a public URL, not a secret). Tell Netlify's secret scanner to ignore it,
+  # otherwise the build fails with "secret detected in build output".
+  SECRETS_SCAN_OMIT_KEYS = "VITE_API_URL"
 
 # SPA fallback: the app uses React Router <BrowserRouter>, so deep links and
 # hard refreshes (/clients/:id/dashboard, /audit-log, …) must all serve index.html.
