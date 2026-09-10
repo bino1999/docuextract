@@ -70,7 +70,7 @@ cd /home/mohan/reliantV2/reliant-project
 ```
 
 That script (see §6) pulls `main`, reinstalls dependencies, regenerates the Prisma
-client, rebuilds the frontend fallback copy, restarts the service, and health-checks it.
+client, rebuilds the frontend fallback copy, restarts the service, and health-checks.
 
 Or the manual version:
 
