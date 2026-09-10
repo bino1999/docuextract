@@ -259,7 +259,7 @@ export default function Dashboard() {
                           )}
                           {job.status !== 'failed' && (
                             <button
-                              onClick={() => navigate(job.status === 'pending_review' ? `/clients/${clientId}/jobs/${job.id}/details?filter=needs_review` : `/clients/${clientId}/jobs/${job.id}/details`)}
+                              onClick={() => navigate(`/clients/${clientId}/jobs/${job.id}/details`)}
                               className="text-xs text-accent hover:text-accent/80 font-medium transition-colors"
                             >
                               {job.status === 'pending_review' ? 'Start Review →' : 'View Details →'}

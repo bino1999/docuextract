@@ -328,12 +328,12 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     return reply.status(200).send({ jobId: id, message: 'Job deleted' });
   });
 
-  // GET /audit-logs — recent activity log (admin only)
+  // GET /audit-logs — recent activity log (any authenticated user: admin or reviewer)
   fastify.get('/audit-logs', {
     preHandler: authenticate,
     schema: {
       tags: ['Jobs'],
-      summary: 'List recent audit log entries (admin only)',
+      summary: 'List recent audit log entries (any authenticated user)',
       security: [{ bearerAuth: [] }],
       response: {
         200: {
@@ -350,15 +350,9 @@ export async function jobsRoutes(fastify: FastifyInstance) {
           },
         },
         401: { $ref: 'ErrorResponse#' },
-        403: { $ref: 'ErrorResponse#' },
       },
     },
   }, async (request, reply) => {
-    const jwtUser = request.user as JwtPayload;
-    if (jwtUser.role !== 'admin') {
-      return reply.status(403).send({ error: 'Forbidden — admin only' });
-    }
-
     const logs = await prisma.auditLog.findMany({
       orderBy: { createdAt: 'desc' },
       take: 500,
