@@ -92,14 +92,22 @@ export default function Sidebar() {
         </NavLink>
       </nav>
 
-      {/* Audit Log */}
-      <nav className="p-3 border-t border-surface-border">
+      {/* Audit Log + Users (Users is admin-only — reviewers never see this link) */}
+      <nav className="p-3 border-t border-surface-border space-y-1">
         <NavLink to="/audit-log" className={navLinkClass}>
           <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
           </svg>
           <span>Audit Log</span>
         </NavLink>
+        {userRole === 'admin' && (
+          <NavLink to="/users" className={navLinkClass}>
+            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-2.13a4 4 0 100-8 4 4 0 000 8zm6 4v-1a4 4 0 00-3-3.87m-9.5 0a4 4 0 00-3 3.87v1" />
+            </svg>
+            <span>Users</span>
+          </NavLink>
+        )}
       </nav>
 
       {/* Logged-in user + Logout */}

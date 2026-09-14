@@ -16,7 +16,7 @@ export default function Register() {
     try {
       // Public self-registration only ever creates a Reviewer account — Admin
       // accounts (which can create clients) aren't grantable from this open form.
-      await register(email, password, 'reviewer')
+      await register(email, password)
       navigate('/login')
     } catch (err) {
       setError(err.message || 'Registration failed.')

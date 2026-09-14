@@ -3,18 +3,20 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@docuextract/db';
 
 export async function authRoutes(fastify: FastifyInstance) {
-  // Register a new user (admin or reviewer)
+  // Register a new user — public self-registration always creates a Reviewer
+  // account. Admin accounts can only be created by an existing admin via
+  // POST /users (routes/users.ts); the `role` field is intentionally not
+  // accepted here so a direct API call can't self-elevate to admin.
   fastify.post('/auth/register', {
     schema: {
       tags: ['Auth'],
-      summary: 'Register a new user',
+      summary: 'Register a new user (always created as reviewer)',
       body: {
         type: 'object',
         required: ['email', 'password'],
         properties: {
           email: { type: 'string', format: 'email', examples: ['admin@mct.com'] },
           password: { type: 'string', minLength: 6, examples: ['secret123'] },
-          role: { type: 'string', enum: ['admin', 'reviewer'], default: 'reviewer' },
         },
       },
       response: {
@@ -24,10 +26,9 @@ export async function authRoutes(fastify: FastifyInstance) {
       },
     },
   }, async (request, reply) => {
-    const { email, password, role } = request.body as {
+    const { email, password } = request.body as {
       email: string;
       password: string;
-      role?: 'admin' | 'reviewer';
     };
 
     if (!email || !password) {
@@ -44,7 +45,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       data: {
         email,
         passwordHash: hashed,
-        role: role || 'reviewer',
+        role: 'reviewer',
       },
     });
 

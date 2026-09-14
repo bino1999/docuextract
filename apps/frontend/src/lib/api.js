@@ -43,8 +43,15 @@ async function request(path, options = {}) {
 export const login = (email, password) =>
   request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
 
-export const register = (email, password, role = 'reviewer') =>
-  request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, role }) })
+// Public self-registration — backend always creates this as a reviewer account.
+export const register = (email, password) =>
+  request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) })
+
+// Users — admin only (create admin or reviewer accounts, list existing accounts)
+export const getUsers = () => request('/users')
+
+export const createUser = (email, password, role) =>
+  request('/users', { method: 'POST', body: JSON.stringify({ email, password, role }) })
 
 // Clients
 export const getClients = () => request('/clients')

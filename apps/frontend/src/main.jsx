@@ -15,14 +15,23 @@ import Export      from './pages/Export'
 import Vendors     from './pages/Vendors'
 import GLCodes     from './pages/GLCodes'
 import AuditLog    from './pages/AuditLog'
+import Users       from './pages/Users'
 import AppShell  from './components/AppShell'
 
 const queryClient = new QueryClient()
 
 const isLoggedIn = () => !!localStorage.getItem('token')
+const isAdmin = () => localStorage.getItem('role') === 'admin'
 
 function PrivateRoute({ children }) {
   return isLoggedIn() ? children : <Navigate to="/login" replace />
+}
+
+// Reviewers can't see or reach the Users admin page even via a direct URL —
+// the nav link is hidden for them (Sidebar.jsx) and this guard backs that up.
+function AdminRoute({ children }) {
+  if (!isLoggedIn()) return <Navigate to="/login" replace />
+  return isAdmin() ? children : <Navigate to="/select-client" replace />
 }
 
 createRoot(document.getElementById('root')).render(
@@ -51,6 +60,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="clients/:clientId/vendors"               element={<Vendors />} />
             <Route path="clients/:clientId/gl-codes"              element={<GLCodes />} />
             <Route path="audit-log"                                element={<AuditLog />} />
+            <Route path="users"                                    element={<AdminRoute><Users /></AdminRoute>} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

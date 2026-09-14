@@ -15,6 +15,7 @@ import { reviewRoutes } from './routes/review.js';
 import { clientsRoutes } from './routes/clients.js';
 import { vendorsRoutes } from './routes/vendors.js';
 import { chartOfAccountsRoutes } from './routes/chartOfAccounts.js';
+import { usersRoutes } from './routes/users.js';
 import { registerRateLimit } from './middleware/rateLimit.js';
 import { recoverStuckJobs } from './pipeline/recovery.js';
 
@@ -159,6 +160,7 @@ const start = async () => {
   await fastify.register(clientsRoutes, { prefix: '/api' });
   await fastify.register(vendorsRoutes, { prefix: '/api' });
   await fastify.register(chartOfAccountsRoutes, { prefix: '/api' });
+  await fastify.register(usersRoutes, { prefix: '/api' });
 
   // ── Serve the built frontend (single-service deploy) ───────────────────────
   const frontendDist = process.env.FRONTEND_DIST_DIR
