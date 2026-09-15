@@ -1067,13 +1067,22 @@ export default function JobDetails() {
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         {row.status === 'needs_review' ? (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleApproveRow(row) }}
-                            disabled={!isValid || isSaving}
-                            className="text-[11px] font-medium px-3 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                          >
-                            {isSaving ? '…' : 'Approve'}
-                          </button>
+                          <>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleApproveRow(row) }}
+                              disabled={!isValid || isSaving}
+                              className="text-[11px] font-medium px-3 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 hover:bg-green-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            >
+                              {isSaving ? '…' : 'Approve'}
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteRow(row) }}
+                              disabled={isDeleting}
+                              className="text-[11px] font-medium px-2.5 py-1 rounded bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            >
+                              {isDeleting ? '…' : 'Delete'}
+                            </button>
+                          </>
                         ) : editingIds.has(row.id) ? (
                           <>
                             <button

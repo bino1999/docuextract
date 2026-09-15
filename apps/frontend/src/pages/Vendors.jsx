@@ -8,6 +8,7 @@ import {
   updateVendor,
   deleteVendor,
   bulkUploadVendors,
+  downloadVendorsExport,
 } from '../lib/api'
 import ConfirmModal from '../components/ConfirmModal'
 
@@ -48,6 +49,7 @@ export default function Vendors() {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState(null)
+  const [exporting, setExporting] = useState(false)
   const [confirmDeleteVendor, setConfirmDeleteVendor] = useState(null)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -152,6 +154,24 @@ export default function Vendors() {
     }
   }
 
+  async function handleExport() {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const blob = await downloadVendorsExport(clientId)
+      const url  = URL.createObjectURL(blob)
+      const a    = document.createElement('a')
+      a.href     = url
+      a.download = `vendors_${clientId}_${new Date().toISOString().split('T')[0]}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err.message || 'Export failed')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="w-full space-y-6">
       <div className="flex items-center justify-between">
@@ -175,6 +195,13 @@ export default function Vendors() {
             >
               {uploading ? 'Uploading…' : 'Bulk Upload (.xlsx)'}
             </label>
+            <button
+              onClick={handleExport}
+              disabled={exporting || vendors.length === 0}
+              className="bg-surface-card border border-surface-border hover:border-accent/50 disabled:opacity-40 disabled:cursor-not-allowed text-white/70 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+            >
+              {exporting ? 'Exporting…' : 'Export (.xlsx)'}
+            </button>
             <button
               onClick={() => setShowAddForm((v) => !v)}
               className="bg-accent hover:bg-accent/90 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"

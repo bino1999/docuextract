@@ -175,6 +175,19 @@ export const deleteVendor = (clientId, vendorId) =>
 export const bulkUploadVendors = (clientId, file) =>
   uploadFile(`/clients/${clientId}/vendors/bulk-upload`, file)
 
+export const downloadVendorsExport = (clientId) =>
+  fetch(`${BASE}/clients/${clientId}/vendors/export`, {
+    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+  }).then((r) => {
+    if (r.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/login'
+      throw new Error('Unauthorized')
+    }
+    if (!r.ok) throw new Error('Export failed')
+    return r.blob()
+  })
+
 // GL Codes — per-client chart-of-account rules
 export const getGLCodes = (clientId) => request(`/clients/${clientId}/gl-codes`)
 
@@ -192,3 +205,16 @@ export const reorderGLCodes = (clientId, orderedIds) =>
 
 export const bulkUploadGLCodes = (clientId, file) =>
   uploadFile(`/clients/${clientId}/gl-codes/bulk-upload`, file)
+
+export const downloadGLCodesExport = (clientId) =>
+  fetch(`${BASE}/clients/${clientId}/gl-codes/export`, {
+    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+  }).then((r) => {
+    if (r.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/login'
+      throw new Error('Unauthorized')
+    }
+    if (!r.ok) throw new Error('Export failed')
+    return r.blob()
+  })

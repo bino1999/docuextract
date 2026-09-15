@@ -436,6 +436,77 @@ export async function chartOfAccountsRoutes(fastify: FastifyInstance) {
     return { updatedCount: orderedIds.length };
   });
 
+  // GET /clients/:clientId/gl-codes/export — download the GL account rules as .xlsx
+  fastify.get('/clients/:clientId/gl-codes/export', {
+    preHandler: authenticate,
+    schema: {
+      tags: ['GL Codes'],
+      summary: 'Download the GL account rules as an .xlsx file',
+      description:
+        'Columns mirror the bulk-upload template (glCode, glLabel, keywords, vendorCodeOverride, ' +
+        'documentCategory, outletOverride, invoiceNumberPrefixOverride) so the downloaded file can ' +
+        'be edited and re-imported via bulk-upload.',
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['clientId'],
+        properties: { clientId: { type: 'string' } },
+      },
+      response: {
+        200: { type: 'string', format: 'binary', description: 'Excel file — save as .xlsx' },
+        401: { $ref: 'ErrorResponse#' },
+      },
+    },
+  }, async (request, reply) => {
+    const jwtUser = request.user as JwtPayload;
+    const { clientId } = request.params as { clientId: string };
+
+    const rules = await prisma.chartOfAccount.findMany({
+      where: { clientId },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Account Codes');
+    sheet.columns = [
+      { header: 'glCode', key: 'glCode', width: 14 },
+      { header: 'glLabel', key: 'glLabel', width: 30 },
+      { header: 'keywords', key: 'keywords', width: 30 },
+      { header: 'vendorCodeOverride', key: 'vendorCodeOverride', width: 20 },
+      { header: 'documentCategory', key: 'documentCategory', width: 16 },
+      { header: 'outletOverride', key: 'outletOverride', width: 14 },
+      { header: 'invoiceNumberPrefixOverride', key: 'invoiceNumberPrefixOverride', width: 26 },
+    ];
+
+    for (const rule of rules) {
+      sheet.addRow({
+        glCode: rule.glCode,
+        glLabel: rule.glLabel,
+        keywords: (rule.keywords ?? []).join(', '),
+        vendorCodeOverride: rule.vendorCodeOverride ?? '',
+        documentCategory: rule.documentCategoryOverride ?? '',
+        outletOverride: rule.outletOverride ?? '',
+        invoiceNumberPrefixOverride: rule.invoiceNumberPrefixOverride ?? '',
+      });
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const filename = `account_codes_${clientId}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+    await prisma.auditLog.create({
+      data: {
+        userId: jwtUser.id,
+        userEmail: jwtUser.email,
+        action: 'export_gl_codes',
+        detail: `${rules.length} rows`,
+      },
+    });
+
+    reply.header('Content-Disposition', `attachment; filename="${filename}"`);
+    reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    return reply.send(Buffer.from(buffer));
+  });
+
   // POST /clients/:clientId/gl-codes/bulk-upload — bulk-create GL rules from an .xlsx file
   fastify.post('/clients/:clientId/gl-codes/bulk-upload', {
     preHandler: authenticate,

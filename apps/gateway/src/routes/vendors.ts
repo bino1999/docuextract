@@ -261,6 +261,70 @@ export async function vendorsRoutes(fastify: FastifyInstance) {
     return { vendorId };
   });
 
+  // GET /clients/:clientId/vendors/export — download the vendor master list as .xlsx
+  fastify.get('/clients/:clientId/vendors/export', {
+    preHandler: authenticate,
+    schema: {
+      tags: ['Vendors'],
+      summary: 'Download the vendor master list as an .xlsx file',
+      description:
+        'Columns mirror the bulk-upload template (vendorCode, vendorName, creditorType, aliases) ' +
+        'so the downloaded file can be edited and re-imported via bulk-upload.',
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['clientId'],
+        properties: { clientId: { type: 'string' } },
+      },
+      response: {
+        200: { type: 'string', format: 'binary', description: 'Excel file — save as .xlsx' },
+        401: { $ref: 'ErrorResponse#' },
+      },
+    },
+  }, async (request, reply) => {
+    const jwtUser = request.user as JwtPayload;
+    const { clientId } = request.params as { clientId: string };
+
+    const vendors = await prisma.vendorMaster.findMany({
+      where: { clientId },
+      orderBy: { vendorCode: 'asc' },
+    });
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Vendors');
+    sheet.columns = [
+      { header: 'vendorCode', key: 'vendorCode', width: 18 },
+      { header: 'vendorName', key: 'vendorName', width: 40 },
+      { header: 'creditorType', key: 'creditorType', width: 14 },
+      { header: 'aliases', key: 'aliases', width: 40 },
+    ];
+
+    for (const vendor of vendors) {
+      sheet.addRow({
+        vendorCode: vendor.vendorCode,
+        vendorName: vendor.vendorName,
+        creditorType: vendor.creditorType,
+        aliases: (vendor.aliases ?? []).join(', '),
+      });
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const filename = `vendors_${clientId}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+    await prisma.auditLog.create({
+      data: {
+        userId: jwtUser.id,
+        userEmail: jwtUser.email,
+        action: 'export_vendors',
+        detail: `${vendors.length} rows`,
+      },
+    });
+
+    reply.header('Content-Disposition', `attachment; filename="${filename}"`);
+    reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    return reply.send(Buffer.from(buffer));
+  });
+
   // POST /clients/:clientId/vendors/bulk-upload — bulk-create vendors from an .xlsx file
   fastify.post('/clients/:clientId/vendors/bulk-upload', {
     preHandler: authenticate,
