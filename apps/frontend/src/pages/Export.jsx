@@ -108,7 +108,7 @@ export default function Export() {
           {downloading ? 'Downloading…' : 'Download Excel (.xlsx)'}
         </button>
         <p className="text-xs text-white/20 text-center">
-          Contains all approved and reviewed transactions
+          Contains all transactions with their current status — rows still needing review are included and marked
         </p>
       </div>
 

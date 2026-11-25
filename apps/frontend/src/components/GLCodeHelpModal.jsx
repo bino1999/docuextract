@@ -66,6 +66,7 @@ export default function GLCodeHelpModal({ onClose }) {
               It then looks for a matching rule in this order and <span className="text-white/80">stops at the first match</span>:
             </p>
             <ol className="space-y-1.5 list-decimal list-inside">
+              <li><span className="text-white/80">Payments are handled first</span> — rows with Doc Category PAYMENT are skipped on purpose. They get no account code and are approved automatically.</li>
               <li><span className="text-white/80">Vendor + Doc Category</span> — e.g. this vendor’s credit notes.</li>
               <li><span className="text-white/80">Vendor + Outlet</span> — e.g. bills from outlet F5080 vs F5063.</li>
               <li><span className="text-white/80">Vendor + Invoice Prefix</span> — e.g. reference numbers starting “CH”.</li>

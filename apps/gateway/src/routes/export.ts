@@ -15,7 +15,7 @@ export async function exportRoutes(fastify: FastifyInstance) {
     preHandler: authenticate,
     schema: {
       tags: ['Export'],
-      summary: 'Download approved transactions as Excel (.xlsx)',
+      summary: 'Download all transactions with their current status as Excel (.xlsx)',
       security: [{ bearerAuth: [] }],
       params: {
         type: 'object',
@@ -36,11 +36,11 @@ export async function exportRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ error: 'Job not found' });
     }
 
+    // Export every row in the job "as is" — including rows still waiting for
+    // review. The Status and Review Reason columns tell the reader which rows
+    // are approved, reviewed by a person, or still need review.
     const transactions = await prisma.transaction.findMany({
-      where: {
-        jobId: id,
-        status: { in: ['approved', 'reviewed'] },
-      },
+      where: { jobId: id },
       orderBy: [{ pageNumber: 'asc' }, { date: 'asc' }],
       include: {
         job: {
@@ -53,7 +53,7 @@ export async function exportRoutes(fastify: FastifyInstance) {
     });
 
     if (transactions.length === 0) {
-      return reply.status(404).send({ error: 'No approved transactions to export' });
+      return reply.status(404).send({ error: 'No transactions to export' });
     }
 
     const workbook = new ExcelJS.Workbook();

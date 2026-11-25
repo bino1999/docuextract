@@ -158,8 +158,9 @@ This is the core flow and spans multiple files in `apps/gateway/src/pipeline/`:
    and flips it back to `needs_review`/`gl_unmatched` rather than letting a job silently complete
    without a GL code — `PAYMENT` rows are expected to have a null `glCode` and are exempt.
 
-5. **Export** (`routes/export.ts`) — read-only, streams approved/reviewed transactions to an Excel
-   workbook (`exceljs`) with `glCode`/`glLabel` as "Account Code"/"Account Desc." columns.
+5. **Export** (`routes/export.ts`) — read-only, streams *every* transaction in the job to an Excel
+   workbook (`exceljs`) with its current `Status`/`Review Reason` (so rows still `needs_review` are
+   included and marked, not hidden), and `glCode`/`glLabel` as "Account Code"/"Account Desc." columns.
 
 ### Two status enums to keep straight
 
